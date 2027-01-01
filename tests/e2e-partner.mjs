@@ -52,20 +52,44 @@ await run('partner', async ({ page, context, shot, btn, radio, saved, newPhone }
   await saved()
   await shot('35-given-away')
 
-  // The partner sees them under «Mine» and ticks one; the owner no longer has them
-  await two.page.reload()
-  await two.radio('Mine').click()
+  // Live, with no reloading: the partner sees them under «Mine» and ticks one; the owner sees the tick
   await two.page.getByRole('heading', { name: 'Child C' }).waitFor()
   await two.page.getByRole('checkbox', { name: /^Toothpaste/ }).click()
   await two.page.getByText(/^1 of \d+ packed$/).waitFor()
-  await two.saved()
   await two.shot('36-mine', true)
-  await page.reload()
+  await page.locator('[role=checkbox][aria-checked=true]', { hasText: 'Toothpaste' }).waitFor()
   await radio('Mine').click()
   await page.getByRole('heading', { name: 'Adult A' }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Child C' }).count(), 0)
-  await radio('Shared').click()
-  assert.equal(await page.getByRole('checkbox', { name: /^Toothpaste/ }).getAttribute('aria-checked'), 'true')
+  await radio('Everyone').click()
+
+  // Both at once: each adds something, and both end up with both
+  await two.radio('Everyone').click()
+  const add = async (p, what) => { const f = p.page.getByLabel('Add item for Shared'); await f.fill(what); await f.press('Enter') }
+  await Promise.all([add({ page }, 'Waffle iron'), add(two, 'Chess set')])
+  for (const p of [page, two.page]) for (const what of ['Waffle iron', 'Chess set']) await p.getByRole('checkbox', { name: what }).waitFor()
+
+  // The partner renames what the owner has open: the owner sees it, and closing does not put the old name back
+  await btn('Change Waffle iron').click()
+  await two.btn('Change Waffle iron').click()
+  await two.page.getByLabel('Name', { exact: true }).fill('Big waffle iron')
+  await two.btn('Done').click()
+  await page.getByRole('dialog').getByRole('heading', { name: 'Big waffle iron' }).waitFor()
+  await btn('Done').click()
+  await saved()
+  await two.page.waitForTimeout(4500)
+  assert.equal(await two.page.getByRole('checkbox', { name: 'Big waffle iron' }).count(), 1)
+
+  // Someone new in the family shows up with their name
+  await page.goto(`${BASE}/family`)
+  await btn('Add a person').click()
+  await page.getByLabel('Name', { exact: true }).fill('Granny')
+  await page.getByRole('dialog').getByRole('button', { name: /^(Save|Add)/ }).click()
+  await page.getByRole('button', { name: /^Granny/ }).waitFor()
+  await page.goto(`${trip}/edit`)
+  await btn('Granny').click()
+  await btn('Save').click()
+  await two.page.getByRole('heading', { name: 'Granny' }).waitFor()
 
   // A new link kills the old one; removing the login puts the partner out
   await page.goto(`${BASE}/family`)
@@ -83,6 +107,16 @@ await run('partner', async ({ page, context, shot, btn, radio, saved, newPhone }
   await btn('Remove login').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
   await page.getByText('Can log in').nth(1).waitFor({ state: 'detached' })
-  await two.page.reload()
-  await two.page.waitForURL('**/login**')
+  await two.page.waitForURL('**/login**') // by itself, within seconds
+
+  // A deleted trip disappears from a phone that has it open
+  const four = await newPhone()
+  await four.context.addCookies([{ name, value, url: BASE }])
+  await four.page.goto(trip)
+  await four.page.getByText(/^1 of \d+ packed$/).waitFor()
+  await page.goto(trip)
+  await btn('More').click()
+  await btn('Delete trip').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await four.page.getByText('This trip is no longer available').waitFor()
 })

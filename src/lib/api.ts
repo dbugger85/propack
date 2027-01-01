@@ -51,7 +51,8 @@ export const api = {
   history: () => call<{ trips: HistoryTrip[] }>('GET', '/history'),
   trips: () => call<{ trips: TripSummary[] }>('GET', '/trips'),
   createTrip: (trip: Omit<Trip, 'imported' | 'reviewed_at'> & { imported?: boolean }, items: ItemRow[]) => call<{ id: string }>('POST', '/trips', { trip, items }),
-  trip: (id: string) => call<TripData>('GET', `/trips/${id}`),
+  /** With the rev we have: only { rev } comes back when nothing is newer */
+  trip: (id: string, rev?: number) => call<TripData | { rev: number }>('GET', `/trips/${id}${rev === undefined ? '' : `?rev=${rev}`}`),
   updateTrip: (id: string, set: Partial<Pick<Trip, 'name' | 'start_date' | 'end_date' | 'settings' | 'people'>> & { reviewed?: true }) =>
     call<Saved>('PATCH', `/trips/${id}`, set),
   deleteTrip: (id: string) => call<Saved>('DELETE', `/trips/${id}`),

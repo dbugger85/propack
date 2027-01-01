@@ -20,7 +20,9 @@ export function ItemSheet({ item, people, reason, pref, onPref, onChange, onRemo
   onRemove: () => void
   onClose: () => void
 }) {
-  const [name, setName] = useState(item.name)
+  /** null = not touched here, so a partner's new name shows, and is not overwritten on closing */
+  const [typed, setTyped] = useState<string | null>(null)
+  const name = typed ?? item.name
   const [showCategory, setShowCategory] = useState(false)
   const [busy, setBusy] = useState(false)
   const choose = async (p: 'always' | 'never') => {
@@ -38,7 +40,7 @@ export function ItemSheet({ item, people, reason, pref, onPref, onChange, onRemo
     <Sheet title={item.name} onClose={close}>
       {reason && <p className="text-sm text-muted">{reason}</p>}
       <Field label="Name">
-        <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') close() }} />
+        <Input value={name} maxLength={60} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') close() }} />
       </Field>
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold">How many</span>
