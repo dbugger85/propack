@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { useConfirm } from '../components/Confirm'
 import { NoInternet } from '../components/Guards'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
+import { PlaceField, PlaceWeather, useForecast } from '../components/Weather'
 import { Button, Card, ErrorBox, Field, Input, Loading, Notice, Page, TopBar } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -37,6 +38,7 @@ function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: strin
   const [start, setStart] = useState(trip.start_date)
   const [end, setEnd] = useState(trip.end_date)
   const [settings, setSettings] = useState(trip.settings)
+  const f = useForecast(settings.place, start, end)
   const was = people.filter((p) => trip.people.includes(p.id)).map((p) => p.id)
   const [who, setWho] = useState(was)
   const [busy, setBusy] = useState(false)
@@ -72,10 +74,9 @@ function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: strin
       <Page>
         <Card className="space-y-4">
           <Field label="Name"><Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Where to (optional)">
-            <Input value={settings.destination} maxLength={80} onChange={(e) => setSettings({ ...settings, destination: e.target.value })} />
-          </Field>
           <DateFields start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} />
+          <PlaceField value={settings} onChange={(p) => setSettings((s) => ({ ...s, ...p }))} />
+          <PlaceWeather place={settings.place} f={f} start={start} />
         </Card>
         <Card className="space-y-3">
           <h2 className="font-semibold">Who is coming?</h2>

@@ -9,6 +9,7 @@ import EditTripPage from './pages/EditTripPage'
 import FamilyPage from './pages/FamilyPage'
 import HomePage from './pages/HomePage'
 import ImportPage from './pages/ImportPage'
+import JoinPage from './pages/JoinPage'
 import LoginPage from './pages/LoginPage'
 import NewTripPage from './pages/NewTripPage'
 import ReviewPage from './pages/ReviewPage'
@@ -27,6 +28,7 @@ export default function App() {
           <ErrorBoundary>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/join/:code" element={<JoinPage />} />
               <Route path="/welcome" element={<WelcomePage />} />
               <Route path="/" element={family(<HomePage />)} />
               <Route path="/new" element={family(<NewTripPage />)} />

@@ -73,7 +73,7 @@ export async function makeFamily(label) {
   return { ...user, me, people }
 }
 export const settings = {
-  climate: 'cold', flying: false, driving: true, swimming: false, laundry: false, abroad: false, destination: '',
+  climate: 'cold', flying: false, driving: true, swimming: false, laundry: false, abroad: false, destination: '', place: null,
 }
 export const item = (over = {}) => ({
   id: uid(), person_id: null, packer_id: null, item_key: 'socks', name: 'Socks', category: 'clothes', qty: 3,

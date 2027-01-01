@@ -1,8 +1,8 @@
 # ProPack – notes for Claude
 
-Family packing lists: pick the kind of trip and who is coming, get a list that fits, tick it off. It learns from past trips. Later: a partner shares the list. Phone first, English only.
+Family packing lists: pick the kind of trip and who is coming, get a list that fits, tick it off. It learns from past trips, and a partner shares the list. Phone first, English only.
 
-**Status:** phases 1 and 2 built 2027-01-01 (one person, learning from past trips; laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 3, the partner, live updates, offline. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
+**Status:** phases 1 and 2, step 1 of phase 3 (family link, «Mine», who packs) and the weather forecast built 2027-01-01 (laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 3 step 2, live updates, then step 3, offline. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
 
 **Owner:** a beginner who builds with Claude. Explain in plain language. Ask before creating accounts or databases, deploying, committing or pushing.
 
@@ -22,6 +22,8 @@ Family packing lists: pick the kind of trip and who is coming, get a list that f
 - `src/engine/`: pure suggestion rules and the starter list (`starter.ts`). Never rename or reuse a starter key. `tests/starter.test.ts` keeps lists short: move things to `maybe(...)` rather than raising the limits
 - Learning (`src/engine/learn.ts`) is worked out from finished trips each time a list is made, never saved as counters. Only «Always bring» / «Never suggest» are saved (`households.prefs`). `/history` leaves out untouched «Maybe» items on purpose: they teach nothing
 - Items added in the review («missed») have `origin: 'review'` and are not counted or shown on the trip's list. Pasted old lists are trips with `imported = 1`, shown under Settings only
+- Weather (`src/lib/weather.ts`, `components/Weather.tsx`): the phone asks Open-Meteo directly, no key, only place and dates are sent, only after «Get the weather forecast» is tapped. Needs the credit link, and its two hosts in `public/_headers`. Free for non-commercial use only. The user's own Warm/Mild/Cold wins; ski is always Cold to start with. Browser tests use a made-up service; `LIVE_WEATHER=1` asks the real one
+- The family link (`/join/:code`) changes nothing until «Join» is tapped, because chat apps open links by themselves
 - `src/sync/`: the only code that reads or writes a trip's items. Pages use `useTrip()`. The screen shows `applyOps(server copy, changes not confirmed)`. Items are never deleted, only `state: 'removed'`. Phase 3 replaces the inside of `useTrip`
 - No `lazy()` pages (needed for offline in phase 3). Files used by both node tests and the app import with `.ts` endings
 - Icons: `public/icons/icon.svg` (rounded) and `icon-square.svg`, PNGs made with `rsvg-convert` as in ProDugnad; the small `public/logo.svg` is a simpler drawing

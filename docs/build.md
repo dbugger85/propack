@@ -1,6 +1,6 @@
 # ProPack: build plan
 
-Written 2027-01-01 from `plan.md`. Status: **phases 1 and 2 built 2027-01-01**, the rest is plan
+Written 2027-01-01 from `plan.md`. Status: **phases 1 and 2, phase 3 step 1 and the weather built 2027-01-01**, the rest is plan
 
 **For the Claude session that builds this:** build one phase at a time (section 8), in order, and stop after each phase so the owner can check its "done when". Read section 1 and the sections your phase points to. Where this document and `plan.md` disagree, this document wins; the differences are listed in section 10. Never read or copy from `private/` folders, `.env` / `.dev.vars` files or backups in the other projects. Ask the owner before creating accounts or databases, deploying or pushing.
 
@@ -892,7 +892,9 @@ The owner does the account steps; Claude gives the commands and values. Needs th
 
 **Done when:** both phones have ProPack on the home screen, a real trip was packed with it, the app opened without signal at least once, and a backup file exists and was restored once locally.
 
-### Phase 5 (optional): weather
+### Phase 5: weather (built 2027-01-01, at the owner's wish before phase 4)
+
+As built: a search button, not search while typing; 14 days ahead, since later days are often empty; ski always starts on Cold; the rain hint shows on the list and adds all rain jackets at once.
 
 Only after a real trip. Destination search with Open-Meteo's geocoding, `lat` / `lon` kept in the trip's `settings`, and when the trip starts within 16 days, fetch the daily forecast and pre-select Warm / Mild / Cold from the average daily maximum (22 °C or more = warm, 8 °C or less = cold), plus a «Rain is forecast» hint that offers the rain jacket. The user's own choice always wins. Credit line with a link to Open-Meteo in Settings and under the hint. The call goes from the phone straight to Open-Meteo (add its two hosts to `connect-src`); only the destination is sent.
 

@@ -29,6 +29,11 @@ export function newToken(): string {
   const b = crypto.getRandomValues(new Uint8Array(32))
   return btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }
+/** 24 characters without look-alikes, for the family link (120 bits: cannot be guessed) */
+export function newInviteCode(): string {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789A'
+  return [...crypto.getRandomValues(new Uint8Array(24))].map((b) => letters[b & 31]).join('')
+}
 export async function codeHash(secret: string, email: string, code: string): Promise<string> {
   if (!secret || secret.length < 32) throw new Error('AUTH_SECRET is missing or too short')
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])

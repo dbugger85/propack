@@ -3,6 +3,7 @@ import type { Category } from '../engine/types'
 import { CATEGORY_LABEL, options } from '../lib/labels'
 import type { ItemFields, ItemRow, Person } from '../lib/types'
 import { Chips } from './Chips'
+import { PackerChips } from './PackerChips'
 import { QtyStepper } from './QtyStepper'
 import { Sheet } from './Sheet'
 import { Button, Field, Input } from './ui'
@@ -51,6 +52,12 @@ export function ItemSheet({ item, people, reason, pref, onPref, onChange, onRemo
           onTap={(v) => { const person_id = v === SHARED ? null : v; if (person_id !== item.person_id) onChange({ person_id }) }}
         />
       </div>
+      {people.length > 1 && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">Who packs it?</p>
+          <PackerChips people={people} value={item.packer_id} onPick={(packer_id) => { if (packer_id !== item.packer_id) onChange({ packer_id }) }} />
+        </div>
+      )}
       <div className="space-y-2">
         <button type="button" className="min-h-11 text-left text-sm" aria-expanded={showCategory} onClick={() => setShowCategory((s) => !s)}>
           <span className="font-semibold">Group: </span>

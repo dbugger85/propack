@@ -1,0 +1,88 @@
+// Two phones: the partner joins with the family link, and the items are shared out
+import assert from 'node:assert/strict'
+import { BASE, run } from './browser.mjs'
+import { address, makeFamily } from './helpers.mjs'
+
+await run('partner', async ({ page, context, shot, btn, radio, saved, newPhone }) => {
+  const fam = await makeFamily('owner')
+  const [name, value] = fam.cookie.split('=')
+  await context.addCookies([{ name, value, url: BASE }])
+  await page.goto(`${BASE}/new`)
+  await radio('Ski').click()
+  await btn('Make the list').click()
+  await page.getByText(/^0 of \d+ packed$/).waitFor()
+  const trip = page.url()
+
+  // The link
+  await page.goto(`${BASE}/family`)
+  await btn('Make a family link').click()
+  const link = await page.getByText(`${BASE}/join/`).innerText()
+  await shot('30-family-link', true)
+
+  // The partner's phone
+  const two = await newPhone()
+  await two.page.goto(link)
+  await two.page.getByText('You are invited').waitFor()
+  await two.shot('31-invited')
+  await two.page.getByLabel('Email').fill(address('partner'))
+  await two.btn('Send me a login code').click()
+  await two.btn('Log in').click()
+  await two.page.getByText('Adult A invites you to pack together').waitFor()
+  assert.equal(await two.btn('Join').isDisabled(), true)
+  await two.radio('Adult B').click()
+  await two.shot('32-join')
+  await two.btn('Join').click()
+  await two.page.getByText('Coming up').waitFor()
+  await two.page.getByText('Ski trip').click()
+  await two.radio('Mine').click()
+  await two.page.getByRole('heading', { name: 'Adult B' }).waitFor()
+  assert.equal(await two.page.getByRole('heading', { name: 'Child C' }).count(), 0)
+
+  // Child C's things to the partner, the tickets for one shared thing to Child D
+  await page.goto(trip)
+  await btn('Who packs for Child C?').click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('radio', { name: 'Adult B' }).waitFor()
+  await shot('33-who-packs')
+  await sheet.getByRole('radio', { name: 'Adult B' }).click()
+  await btn('Change Toothpaste').click()
+  await page.getByRole('dialog').getByRole('radiogroup', { name: 'Who packs it' }).getByRole('radio', { name: 'Adult B' }).click()
+  await shot('34-item-packer')
+  await btn('Done').click()
+  await saved()
+  await shot('35-given-away')
+
+  // The partner sees them under «Mine» and ticks one; the owner no longer has them
+  await two.page.reload()
+  await two.radio('Mine').click()
+  await two.page.getByRole('heading', { name: 'Child C' }).waitFor()
+  await two.page.getByRole('checkbox', { name: /^Toothpaste/ }).click()
+  await two.page.getByText(/^1 of \d+ packed$/).waitFor()
+  await two.saved()
+  await two.shot('36-mine', true)
+  await page.reload()
+  await radio('Mine').click()
+  await page.getByRole('heading', { name: 'Adult A' }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Child C' }).count(), 0)
+  await radio('Shared').click()
+  assert.equal(await page.getByRole('checkbox', { name: /^Toothpaste/ }).getAttribute('aria-checked'), 'true')
+
+  // A new link kills the old one; removing the login puts the partner out
+  await page.goto(`${BASE}/family`)
+  await btn('Make a new link').click()
+  await btn('New link').click()
+  await page.getByText(link).waitFor({ state: 'detached' })
+  const three = await newPhone()
+  await three.page.goto(link)
+  await three.page.getByLabel('Email').fill(address('late'))
+  await three.btn('Send me a login code').click()
+  await three.btn('Log in').click()
+  await three.page.getByText('This link does not work').waitFor()
+  await page.getByRole('button', { name: /^Adult B/ }).click()
+  await shot('37-remove-login')
+  await btn('Remove login').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+  await page.getByText('Can log in').nth(1).waitFor({ state: 'detached' })
+  await two.page.reload()
+  await two.page.waitForURL('**/login**')
+})

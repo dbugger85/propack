@@ -1,6 +1,6 @@
 // Checks everything a phone sends. Pure, so the tests use it directly
 import { AGE_GROUPS, CATEGORIES, CLIMATES, TRIP_TYPES } from '../../src/engine/types.ts'
-import type { ItemFields, ItemRow, SavedPref, Trip, TripSettings } from '../../src/lib/types.ts'
+import type { ItemFields, ItemRow, Place, SavedPref, Trip, TripSettings } from '../../src/lib/types.ts'
 import { bad } from './http.ts'
 
 type Obj = Record<string, unknown>
@@ -59,6 +59,14 @@ export function dates(start: string, end: string): void {
   if (nights < 0 || nights > 366) throw bad('INVALID_DATES')
 }
 
+function place(v: unknown): Place {
+  const o = obj(v)
+  const within = (n: unknown, max: number) => {
+    if (typeof n !== 'number' || !(Math.abs(n) <= max)) throw bad()
+    return Math.round(n * 100) / 100
+  }
+  return { lat: within(o.lat, 90), lon: within(o.lon, 180) }
+}
 export function settings(v: unknown): TripSettings {
   const o = obj(v)
   const destination = o.destination === '' || o.destination === undefined ? '' : text(o.destination, 80)
@@ -70,6 +78,7 @@ export function settings(v: unknown): TripSettings {
     laundry: bool(o.laundry),
     abroad: bool(o.abroad),
     destination,
+    place: orNull(o.place ?? null, place),
   }
 }
 /** «Always bring» / «Never suggest» for one thing and one person (null = shared). pref null takes it away */

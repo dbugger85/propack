@@ -10,7 +10,11 @@ const TEXT: Record<string, string> = {
   TOO_MANY: 'Wait a little before asking for a new code',
   WRONG_CODE: 'That code is not right, or it is too old. Try again or ask for a new one',
   MAIL_FAILED: 'The email could not be sent right now. Try again in a little while',
-  ALREADY_IN_FAMILY: 'You already have a family in ProPack',
+  ALREADY_IN_FAMILY: 'You already have a family in ProPack. Delete it in Settings first, or use another email',
+  INVITE_UNKNOWN: 'This link does not work. Check that you have the whole link, or ask for a new one',
+  INVITE_EXPIRED: 'This link has expired. Ask for a new one',
+  PERSON_TAKEN: 'Someone has just joined with that name. Choose again',
+  LAST_MEMBER: 'You are the only one who can log in. Use Delete everything in Settings instead',
   HAS_LOGIN: 'This person can log in, so they cannot be removed here',
   NOT_FOUND: 'This is no longer available',
 }

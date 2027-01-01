@@ -25,7 +25,7 @@ before(async () => {
 })
 after(() => db.close())
 
-const fill = (path) => path.replace(':id', uid())
+const fill = (path) => path.replace(/:\w+/, uid())
 
 test('not logged in: every route except login answers 401', async () => {
   const expired = await login(address('old'))
@@ -62,6 +62,16 @@ const otherFamily = {
   'POST /people': () => expectError(call(B, 'POST', '/people', { id: A.people[2], name: 'Stolen', age_group: 'child' }), 400),
   'PATCH /people/:id': () => expectError(call(B, 'PATCH', `/people/${A.people[2]}`, { name: 'Changed' }), 404),
   'DELETE /people/:id': () => expectError(call(B, 'DELETE', `/people/${A.people[2]}`), 404),
+  'DELETE /members/:id': () => expectError(call(B, 'DELETE', `/members/${A.me}`), 404),
+  'POST /invite': () => ok(B, 'POST', '/invite'),
+  'DELETE /invite': async () => {
+    await ok(A, 'POST', '/invite')
+    await ok(B, 'DELETE', '/invite')
+    assert.ok((await ok(A, 'GET', '/me')).household.invite)
+    await ok(A, 'DELETE', '/invite')
+  },
+  'GET /invite/:code': () => expectError(call(B, 'GET', `/invite/${uid()}`), 404, 'INVITE_UNKNOWN'),
+  'POST /invite/:code/join': () => expectError(call(B, 'POST', `/invite/${uid()}/join`, { personId: A.people[1] }), 404, 'INVITE_UNKNOWN'),
   'POST /prefs': async () => {
     const p = { key: 'socks', pref: 'never', name: 'Socks', category: 'clothes' }
     await expectError(call(B, 'POST', '/prefs', { ...p, personId: A.people[2] }), 400)
@@ -230,6 +240,103 @@ test('items: fixed fields and nonsense are rejected, the rest goes through', asy
   await expectError(call(A, 'POST', `/trips/${t.id}/ops`, { ops: Array.from({ length: 51 }, () => patch(i, { packed: 1 })) }), 400)
   await expectError(call(A, 'POST', `/trips/${t.id}/ops`, { ops: [] }), 400)
   await ok(A, 'DELETE', `/trips/${t.id}`)
+})
+
+test('family link: join as a person on the list, then share trips and give items away', async () => {
+  const c = await makeFamily('link')
+  const t = await makeTrip(c)
+  await ok(c, 'POST', '/invite')
+  const { code } = (await ok(c, 'GET', '/me')).household.invite
+  assert.match(code, /^[a-zA-Z0-9]{24}$/)
+  const p = await login(address('partner'))
+  const preview = await ok(p, 'GET', `/invite/${code}`)
+  assert.deepEqual(preview, { invitedBy: ['Adult A'], candidates: [1, 2, 3].map((i) => ({ id: c.people[i], name: ['Adult B', 'Child C', 'Child D'][i - 1] })), member: false })
+  await expectError(call(p, 'GET', '/trips'), 403) // looking is not joining
+  const me = await ok(p, 'POST', `/invite/${code}/join`, { personId: c.people[1] })
+  assert.equal(me.me, c.people[1])
+  await ok(p, 'POST', `/invite/${code}/join`, { personId: c.people[1] }) // twice is fine
+  assert.equal((await ok(p, 'GET', `/invite/${code}`)).member, true)
+  await ok(p, 'POST', `/trips/${t.id}/ops`, { ops: [patch(t.items[0].id, { packer_id: c.me })] })
+  assert.equal((await ok(c, 'GET', `/trips/${t.id}`)).items[0].packer_id, c.me)
+
+  // That person is taken now, also for A themselves; a new name works
+  const q = await login(address('q'))
+  await expectError(call(q, 'POST', `/invite/${code}/join`, { personId: c.people[1] }), 409, 'PERSON_TAKEN')
+  await expectError(call(q, 'POST', `/invite/${code}/join`, { personId: c.me }), 409, 'PERSON_TAKEN')
+  await expectError(call(q, 'POST', `/invite/${code}/join`, { personId: A.people[1] }), 409, 'PERSON_TAKEN')
+  await expectError(call(q, 'POST', `/invite/${code}/join`, { name: ' ' }), 400, 'INVALID_NAME')
+  assert.equal((await ok(q, 'POST', `/invite/${code}/join`, { name: 'Granny' })).people.length, 5)
+
+  // Removing a login: out at once, the person and their items stay
+  await ok(c, 'DELETE', `/members/${me.me}`)
+  await expectError(call(p, 'GET', `/trips/${t.id}`), 401)
+  const left = (await ok(c, 'GET', '/me')).people
+  assert.ok(left.some((x) => x.id === me.me && x.email === null))
+  // Leaving, until one is left
+  await ok(q, 'DELETE', `/members/${left.find((x) => x.name === 'Granny').id}`)
+  await expectError(call(q, 'GET', '/me'), 401)
+  await expectError(call(c, 'DELETE', `/members/${c.me}`), 409, 'LAST_MEMBER')
+  await ok(c, 'GET', '/me')
+})
+
+test('family link: two at once cannot be the same person, or both leave the family empty', async () => {
+  const c = await makeFamily('race')
+  await ok(c, 'POST', '/invite')
+  const { code } = (await ok(c, 'GET', '/me')).household.invite
+  const [x, y] = [await login(address('x')), await login(address('y'))]
+  const r = await Promise.all([x, y].map((u) => call(u, 'POST', `/invite/${code}/join`, { personId: c.people[1] })))
+  assert.deepEqual(r.map((z) => z.status).sort(), [200, 409])
+  const out = await Promise.all([c.me, c.people[1]].map((id) => call(c, 'DELETE', `/members/${id}`)))
+  assert.ok(out.filter((z) => z.status === 200).length <= 1)
+  assert.equal(db.prepare('select count(*) n from people where email is not null and household_id = (select household_id from people where id = ?)').get(c.me).n, 1)
+})
+
+test('family link: old, stopped and replaced links do not work', async () => {
+  const c = await makeFamily('links')
+  const u = await login(address('u'))
+  const link = async () => (await ok(c, 'GET', '/me')).household.invite
+  await ok(c, 'POST', '/invite')
+  const first = (await link()).code
+  await ok(c, 'POST', '/invite')
+  const second = (await link()).code
+  await expectError(call(u, 'GET', `/invite/${first}`), 404, 'INVITE_UNKNOWN')
+  await expectError(call(u, 'POST', `/invite/${first}/join`, { name: 'U' }), 404, 'INVITE_UNKNOWN')
+  db.prepare("update households set invite_expires_at = '2020-01-01T00:00:00.000Z' where invite_code = ?").run(second)
+  for (const r of [call(u, 'GET', `/invite/${second}`), call(u, 'POST', `/invite/${second}/join`, { name: 'U' })]) await expectError(r, 410, 'INVITE_EXPIRED')
+  assert.equal(await link(), null)
+  await ok(c, 'POST', '/invite')
+  const third = (await link()).code
+  await ok(c, 'DELETE', '/invite')
+  await expectError(call(u, 'GET', `/invite/${third}`), 404)
+  assert.deepEqual(await ok(u, 'GET', '/me'), { email: u.email, household: null })
+})
+
+test('family link: an empty family made by mistake is given up, one with trips is not', async () => {
+  const c = await makeFamily('host')
+  await ok(c, 'POST', '/invite')
+  const { code } = (await ok(c, 'GET', '/me')).household.invite
+  const busy = await makeFamily('busy')
+  await makeTrip(busy)
+  const was = snapshot(busy)
+  await expectError(call(busy, 'POST', `/invite/${code}/join`, { personId: c.people[1] }), 409, 'ALREADY_IN_FAMILY')
+  await expectError(call(busy, 'POST', `/invite/${code}/join`, { name: 'Busy' }), 409, 'ALREADY_IN_FAMILY')
+  assert.equal(snapshot(busy), was)
+  const empty = await makeFamily('empty')
+  await expectError(call(empty, 'POST', `/invite/${code}/join`, { personId: c.me }), 409, 'PERSON_TAKEN')
+  assert.equal((await ok(empty, 'GET', '/me')).me, empty.me) // still there after the failed try
+  assert.equal((await ok(empty, 'POST', `/invite/${code}/join`, { personId: c.people[1] })).me, c.people[1])
+  assert.equal(db.prepare('select count(*) n from people where id = ?').get(empty.me).n, 0)
+})
+
+test('the place for the forecast: kept rounded, wrong ones refused', async () => {
+  const c = await makeFamily('place')
+  const t = await makeTrip(c)
+  const { trip } = await ok(c, 'GET', `/trips/${t.id}`)
+  assert.equal(trip.settings.place, null)
+  const set = (place) => call(c, 'PATCH', `/trips/${t.id}`, { settings: { ...trip.settings, destination: 'Somewhere', place } })
+  assert.equal((await set({ lat: 60.12345, lon: -10.5, extra: 1 })).status, 200)
+  assert.deepEqual((await ok(c, 'GET', `/trips/${t.id}`)).trip.settings.place, { lat: 60.12, lon: -10.5 })
+  for (const bad of [{ lat: 91, lon: 0 }, { lat: 1 }, { lat: '1', lon: 1 }, 'x', [1, 2]]) await expectError(set(bad), 400)
 })
 
 test('always and never: set, change, take away, also with odd characters', async () => {

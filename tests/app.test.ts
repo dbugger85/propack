@@ -4,6 +4,7 @@ import { codeHash, newCode, newToken, sameHash } from '../functions/_lib/auth.ts
 import { addDays, dateRange, nightsBetween } from '../src/lib/format.ts'
 import { fromTyped } from '../src/lib/makeItems.ts'
 import type { Op } from '../src/lib/types.ts'
+import { autoClimate, forecastDates, forecastText, summarise } from '../src/lib/weather.ts'
 import { applyOps, mergeRows } from '../src/sync/ops.ts'
 
 test('login codes are 6 digits, tokens are long, hashes depend on the address', async () => {
@@ -40,4 +41,27 @@ test('applyOps: insert, patch, unknown id, order; the server copy is never chang
   assert.deepEqual(out, [server[0], { ...row, qty: 3 }])
   assert.deepEqual(server, was)
   assert.deepEqual(mergeRows(server, [{ ...row }, { ...server[0], packed: 1 }]), [{ ...server[0], packed: 1 }, row])
+})
+
+test('forecast: only the days it can cover', () => {
+  const now = '2027-01-01'
+  assert.deepEqual(forecastDates('2027-01-08', '2027-01-10', now), { from: '2027-01-08', to: '2027-01-10' })
+  assert.deepEqual(forecastDates('2026-12-30', '2027-01-02', now), { from: now, to: '2027-01-02' }) // under way
+  assert.deepEqual(forecastDates('2027-01-12', '2027-01-30', now), { from: '2027-01-12', to: '2027-01-15' })
+  assert.equal(forecastDates('2027-01-16', '2027-01-20', now), null)
+  assert.equal(forecastDates('2026-12-20', '2026-12-31', now), null)
+  assert.equal(forecastDates('', '', now), null)
+})
+test('forecast: summary, words and warm/mild/cold', () => {
+  const day = (max: (number | null)[], rain = 0, snow = 0) => ({
+    temperature_2m_max: max, temperature_2m_min: max.map((x) => x === null ? null : x - 5), rain_sum: max.map(() => rain / 2), showers_sum: max.map(() => rain / 2), snowfall_sum: max.map(() => snow),
+  })
+  const cold = summarise(day([-4.2, 4.9, null], 0, 2), 3)!
+  assert.equal(forecastText(cold), '−9 to 5 °C, snow on 2 days (first 2 days)')
+  assert.equal(cold.climate, 'cold')
+  assert.equal(forecastText(summarise(day([15], 1), 1)!), '10 to 15 °C, rain on 1 day')
+  assert.equal(forecastText(summarise(day([4.8], 0.9), 1)!), '0 to 5 °C, dry')
+  assert.equal(summarise(day([null]), 1), null)
+  const warm = summarise(day([22]), 1)
+  assert.deepEqual([autoClimate('beach', null), autoClimate('city', null), autoClimate('city', warm), autoClimate('beach', cold), autoClimate('ski', warm)], ['warm', 'mild', 'warm', 'cold', 'cold'])
 })

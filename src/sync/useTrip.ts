@@ -60,9 +60,13 @@ export function useTrip(tripId: string) {
     (id: string, set: Partial<ItemFields>) => push([{ opId: newId(), tripId, kind: 'patch', id, set }]),
     [push, tripId],
   )
+  const patchMany = useCallback(
+    (ids: string[], set: Partial<ItemFields>) => push(ids.map((id) => ({ opId: newId(), tripId, kind: 'patch', id, set }))),
+    [push, tripId],
+  )
   const items = useMemo(() => applyOps(server?.items ?? [], queue), [server, queue])
   return {
     trip: server?.trip ?? null, items, saving: queue.length > 0, loadError, saveError, clearSaveError: () => setSaveError(''),
-    addItems, patchItem, reload: load,
+    addItems, patchItem, patchMany, reload: load,
   }
 }

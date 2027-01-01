@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useConfirm } from '../components/Confirm'
+import { InviteCard } from '../components/InviteCard'
 import { PersonFields } from '../components/PersonFields'
 import { Sheet } from '../components/Sheet'
 import { Badge, Button, Card, ErrorBox, Page, TopBar } from '../components/ui'
@@ -13,7 +14,7 @@ import { AGE_LABEL } from '../lib/labels'
 interface Draft { id: string; name: string; age_group: AgeGroup; isNew: boolean; canLogIn: boolean }
 
 export default function FamilyPage() {
-  const { people, me, refresh } = useAuth()
+  const { people, me, refresh, forget } = useAuth()
   const ask = useConfirm()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -39,6 +40,23 @@ export default function FamilyPage() {
     const name = people.find((p) => p.id === d.id)?.name ?? d.name
     if (await ask(`Remove ${name}? Their items on all trips are deleted too`, { confirm: 'Remove', danger: true })) await run(() => api.deletePerson(d.id))
   }
+  async function removeLogin(d: Draft) {
+    const mine = d.id === me
+    const message = mine
+      ? 'Leave this family? You are logged out, and need a new family link to come back'
+      : `Remove the login for ${d.name}? They no longer see your trips. Their name and items stay`
+    if (!(await ask(message, { confirm: mine ? 'Leave' : 'Remove', danger: true }))) return
+    if (!mine) return run(() => api.removeMember(d.id))
+    setBusy(true)
+    try {
+      await api.removeMember(d.id)
+      forget()
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+  const logins = people.filter((p) => p.email).length
   return (
     <>
       <TopBar title="Family" back="/" />
@@ -67,6 +85,7 @@ export default function FamilyPage() {
         <Button variant="secondary" className="w-full" onClick={() => { setError(''); setDraft({ id: newId(), name: '', age_group: 'child', isNew: true, canLogIn: false }) }}>
           Add a person
         </Button>
+        <InviteCard />
       </Page>
       {draft && (
         <Sheet title={draft.isNew ? 'New person' : 'Change person'} onClose={() => setDraft(null)}>
@@ -74,6 +93,7 @@ export default function FamilyPage() {
           <ErrorBox>{error}</ErrorBox>
           <div className="grid gap-2">
             <Button disabled={busy || !draft.name.trim()} onClick={() => void save(draft)}>{busy ? 'Saving …' : 'Save'}</Button>
+            {draft.canLogIn && logins > 1 && <Button variant="danger" disabled={busy} onClick={() => void removeLogin(draft)}>{draft.id === me ? 'Leave the family' : 'Remove login'}</Button>}
             {!draft.isNew && !draft.canLogIn && <Button variant="danger" disabled={busy} onClick={() => void remove(draft)}>Remove</Button>}
           </div>
         </Sheet>

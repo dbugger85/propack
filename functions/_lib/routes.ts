@@ -1,7 +1,7 @@
 // Every route of the server part. tests/api.test.mjs imports ROUTES and fails when a route has no
 // «another family tries it» case, so a new route cannot be forgotten
-import type { Me } from '../../src/lib/types.ts'
-import { clearCookie, endSession, sessionCookie, startLogin, verifyLogin } from './auth.ts'
+import type { InvitePreview, Me } from '../../src/lib/types.ts'
+import { clearCookie, endSession, newInviteCode, sessionCookie, startLogin, verifyLogin } from './auth.ts'
 import * as db from './db.ts'
 import { ApiError, bad, json, notFound, type Env } from './http.ts'
 import * as v from './validate.ts'
@@ -29,6 +29,7 @@ interface Route {
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const ok = () => json({ ok: true })
+const INVITE_DAYS = 7
 
 async function meBody(env: Env, email: string): Promise<Me> {
   const p = await env.DB.prepare('select id, household_id from people where email = ?')
@@ -125,6 +126,56 @@ export const ROUTES: Route[] = [
       if (r === 'missing') throw notFound()
       if (r === 'login') throw new ApiError(409, 'HAS_LOGIN')
       return ok()
+    },
+  },
+
+  {
+    method: 'DELETE', path: '/members/:id', access: 'family',
+    run: async ({ env, params, householdId, personId }) => {
+      const r = await db.removeMember(env.DB, householdId, params.id)
+      if (r === 'missing') throw notFound()
+      if (r === 'last') throw new ApiError(409, 'LAST_MEMBER')
+      return json({ ok: true }, 200, params.id === personId ? { 'Set-Cookie': clearCookie(env) } : {})
+    },
+  },
+
+  {
+    method: 'POST', path: '/invite', access: 'family',
+    run: async ({ env, householdId, now }) => {
+      await db.setInvite(env.DB, householdId, { code: newInviteCode(), expiresAt: iso(now + INVITE_DAYS * 86_400_000) })
+      return ok()
+    },
+  },
+  {
+    method: 'DELETE', path: '/invite', access: 'family',
+    run: async ({ env, householdId }) => {
+      await db.setInvite(env.DB, householdId, null)
+      return ok()
+    },
+  },
+  {
+    method: 'GET', path: '/invite/:code', access: 'noFamily',
+    run: async ({ env, params, now, householdId }) => {
+      const id = await db.householdByInvite(env.DB, params.code, iso(now))
+      const { people } = await db.household(env.DB, id)
+      const preview: InvitePreview = {
+        invitedBy: people.filter((p) => p.email).map((p) => p.name),
+        candidates: people.filter((p) => !p.email && p.age_group !== 'baby').map((p) => ({ id: p.id, name: p.name })),
+        member: id === householdId,
+      }
+      return json(preview)
+    },
+  },
+  {
+    method: 'POST', path: '/invite/:code/join', access: 'noFamily',
+    run: async ({ env, params, body, now, email, householdId }) => {
+      const o = v.obj(body)
+      const who = 'personId' in o ? { personId: v.id(o.personId) } : { name: v.personName(o.name) }
+      const id = await db.householdByInvite(env.DB, params.code, iso(now))
+      // Already in it (tapped twice): fine
+      if (id !== householdId)
+        await db.joinHousehold(env.DB, id, { email, ownHouseholdId: householdId || null, newId: crypto.randomUUID(), ...who }, iso(now))
+      return json(await meBody(env, email))
     },
   },
 

@@ -18,6 +18,21 @@ export interface Household {
   name: string
   /** «item key|person id» (no id for shared) → the family's own choice */
   prefs: Record<string, SavedPref>
+  /** The family link, when one works now */
+  invite: { code: string; expiresAt: string } | null
+}
+export interface InvitePreview {
+  /** Names of those who can log in */
+  invitedBy: string[]
+  /** People without a login: the one joining picks themselves */
+  candidates: { id: string; name: string }[]
+  /** The caller is already in this family */
+  member: boolean
+}
+/** Rounded to about 1 km, only for the weather forecast */
+export interface Place {
+  lat: number
+  lon: number
 }
 export interface TripSettings {
   climate: Climate
@@ -27,6 +42,8 @@ export interface TripSettings {
   laundry: boolean
   abroad: boolean
   destination: string
+  /** Set when the destination was picked from the search. Missing on older trips */
+  place?: Place | null
 }
 export interface Trip {
   id: string

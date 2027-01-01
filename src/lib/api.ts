@@ -1,6 +1,6 @@
 // Talks to the server part (functions/). Every failure becomes an ApiError with a short code
 import type { Category } from '../engine/types.ts'
-import type { HistoryTrip, Me, Op, OpsResult, Person, Trip, TripData, TripSummary, ItemRow } from './types.ts'
+import type { HistoryTrip, InvitePreview, Me, Op, OpsResult, Person, Trip, TripData, TripSummary, ItemRow } from './types.ts'
 
 export class ApiError extends Error {
   /** 0 = no answer (offline) */
@@ -41,6 +41,11 @@ export const api = {
   addPerson: (p: Pick<Person, 'id' | 'name' | 'age_group'>) => call<Saved>('POST', '/people', p),
   updatePerson: (id: string, set: Partial<Pick<Person, 'name' | 'age_group' | 'sort'>>) => call<Saved>('PATCH', `/people/${id}`, set),
   deletePerson: (id: string) => call<Saved>('DELETE', `/people/${id}`),
+  removeMember: (id: string) => call<Saved>('DELETE', `/members/${id}`),
+  invite: () => call<Saved>('POST', '/invite'),
+  stopInvite: () => call<Saved>('DELETE', '/invite'),
+  invitePreview: (code: string) => call<InvitePreview>('GET', `/invite/${encodeURIComponent(code)}`),
+  join: (code: string, who: { personId: string } | { name: string }) => call<Me>('POST', `/invite/${encodeURIComponent(code)}/join`, who),
   setPref: (v: { key: string; personId: string | null; pref: 'always' | 'never' | null; name: string; category: Category }) =>
     call<Saved>('POST', '/prefs', v),
   history: () => call<{ trips: HistoryTrip[] }>('GET', '/history'),

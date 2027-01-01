@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router'
 import { Chips } from '../components/Chips'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
 import { Button, Card, ErrorBox, Field, Input, Page, TopBar } from '../components/ui'
-import type { Climate, TripType } from '../engine/types'
+import { PlaceField, PlaceWeather, useForecast } from '../components/Weather'
+import type { TripType } from '../engine/types'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
@@ -13,8 +14,8 @@ import { options, TRIP_TYPE_LABEL } from '../lib/labels'
 import { suggestFor } from '../lib/learning'
 import { fromSuggestion, tripInput } from '../lib/makeItems'
 import type { ItemRow, TripSettings } from '../lib/types'
+import { autoClimate } from '../lib/weather'
 
-const CLIMATE: Partial<Record<TripType, Climate>> = { beach: 'warm', ski: 'cold' }
 const nextFriday = () => {
   const t = today()
   return addDays(t, (5 - new Date(`${t}T00:00:00Z`).getUTCDay() + 7) % 7 || 7)
@@ -31,10 +32,13 @@ export default function NewTripPage() {
   const [start, setStart] = useState(nextFriday)
   const [end, setEnd] = useState(() => addDays(nextFriday(), 2))
   const [who, setWho] = useState(() => people.map((p) => p.id))
-  const [settings, setSettings] = useState<TripSettings>({
+  const [chosen, setSettings] = useState<TripSettings>({
     climate: 'mild', flying: false, driving: false, swimming: false, laundry: false, abroad: false, destination: '',
   })
   const [weatherChosen, setWeatherChosen] = useState(false)
+  const f = useForecast(chosen.place, start, end)
+  // The user's own choice always wins
+  const settings: TripSettings = weatherChosen ? chosen : { ...chosen, climate: autoClimate(type, f) }
   const [ownName, setOwnName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -71,15 +75,16 @@ export default function NewTripPage() {
           <h2 className="font-semibold">What kind of trip?</h2>
           <Chips
             big label="Kind of trip" options={options(TRIP_TYPE_LABEL)} isOn={(v) => v === type}
-            onTap={(v) => {
-              setType(v)
-              if (!weatherChosen) setSettings((s) => ({ ...s, climate: CLIMATE[v] ?? 'mild' }))
-            }}
+            onTap={setType}
           />
         </Card>
         <Card className="space-y-3">
           <h2 className="font-semibold">When?</h2>
           <DateFields start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} />
+        </Card>
+        <Card className="space-y-3">
+          <PlaceField value={settings} onChange={(p) => setSettings((s) => ({ ...s, ...p }))} />
+          <PlaceWeather place={settings.place} f={f} start={start} />
         </Card>
         <Card className="space-y-3">
           <h2 className="font-semibold">Who is coming?</h2>

@@ -18,11 +18,18 @@ const toTrip = <T extends TripRow>(r: T) => ({ ...r, settings: JSON.parse(r.sett
 
 export async function household(db: DB, householdId: string): Promise<{ household: Household; people: Person[] }> {
   const [h, p] = await db.batch([
-    db.prepare('select id, name, prefs from households where id = ?').bind(householdId),
+    db.prepare('select id, name, prefs, invite_code, invite_expires_at from households where id = ?').bind(householdId),
     db.prepare('select id, name, age_group, email, sort from people where household_id = ? order by sort, created_at').bind(householdId),
   ])
-  const row = h.results[0] as { id: string; name: string; prefs: string }
-  return { household: { ...row, prefs: JSON.parse(row.prefs) }, people: p.results as Person[] }
+  const row = h.results[0] as { id: string; name: string; prefs: string; invite_code: string | null; invite_expires_at: string | null }
+  const live = row.invite_code && row.invite_expires_at && row.invite_expires_at > new Date().toISOString()
+  return {
+    household: {
+      id: row.id, name: row.name, prefs: JSON.parse(row.prefs),
+      invite: live ? { code: row.invite_code!, expiresAt: row.invite_expires_at! } : null,
+    },
+    people: p.results as Person[],
+  }
 }
 
 /** Makes a family with its first person, who can log in with the email. One family per email (unique) */
@@ -118,6 +125,86 @@ export async function deletePerson(db: DB, householdId: string, personId: string
     db.prepare('delete from people where id = ? and household_id = ? and email is null').bind(personId, householdId),
   ])
   return 'ok'
+}
+
+/** Takes the login away from a person and ends their sessions. The last login stays */
+export async function removeMember(db: DB, householdId: string, personId: string): Promise<'ok' | 'missing' | 'last'> {
+  const p = await db
+    .prepare('select email from people where id = ? and household_id = ? and email is not null')
+    .bind(personId, householdId)
+    .first<{ email: string }>()
+  if (!p) return 'missing'
+  // The count is checked again inside every statement: two removals at once cannot empty the family
+  const notLast = '(select count(*) from people where household_id = ?2 and email is not null) > 1'
+  const r = await db.batch([
+    db.prepare(`delete from sessions where email = ?1 and ${notLast}`).bind(p.email, householdId),
+    db.prepare(`delete from login_codes where email = ?1 and ${notLast}`).bind(p.email, householdId),
+    db.prepare(`update people set email = null where email = ?1 and household_id = ?2 and ${notLast}`).bind(p.email, householdId),
+  ])
+  return r[2].meta.changes ? 'ok' : 'last'
+}
+
+// ---------- the family link
+
+/** A new link; any older one stops working. null = no link */
+export async function setInvite(db: DB, householdId: string, invite: { code: string; expiresAt: string } | null) {
+  await db
+    .prepare('update households set invite_code = ?, invite_expires_at = ? where id = ?')
+    .bind(invite?.code ?? null, invite?.expiresAt ?? null, householdId)
+    .run()
+}
+/** The one lookup that is not by family id: the secret code is what gives access */
+export async function householdByInvite(db: DB, code: string, now: string): Promise<string> {
+  const h = await db
+    .prepare('select id, invite_expires_at as until from households where invite_code = ?')
+    .bind(code)
+    .first<{ id: string; until: string }>()
+  if (!h) throw new ApiError(404, 'INVITE_UNKNOWN')
+  if (h.until <= now) throw new ApiError(410, 'INVITE_EXPIRED')
+  return h.id
+}
+/**
+ * Puts the email on a person in this family (personId), or on a new adult (name).
+ * ownHouseholdId: a family the caller already has. It is given up only when nobody else can log in to it
+ * and it has no trips (made by mistake, before opening the link)
+ */
+export async function joinHousehold(
+  db: DB,
+  householdId: string,
+  v: { email: string; ownHouseholdId: string | null; newId: string; personId?: string; name?: string },
+  now: string,
+) {
+  const batch: D1PreparedStatement[] = []
+  const free = 'select 1 from people where id = ? and household_id = ? and email is null'
+  if (v.personId && !(await db.prepare(free).bind(v.personId, householdId).first())) throw new ApiError(409, 'PERSON_TAKEN')
+  if (v.ownHouseholdId)
+    batch.push(
+      db
+        .prepare(
+          `delete from households where id = ?1 and id <> ?2 and not exists (select 1 from trips where household_id = ?1)
+           and (select count(*) from people where household_id = ?1 and email is not null) = 1
+           ${v.personId ? 'and exists (select 1 from people where id = ?3 and household_id = ?2 and email is null)' : ''}`,
+        )
+        .bind(...[v.ownHouseholdId, householdId, ...(v.personId ? [v.personId] : [])]),
+    )
+  batch.push(
+    v.personId
+      ? db.prepare('update people set email = ? where id = ? and household_id = ? and email is null').bind(v.email, v.personId, householdId)
+      : db
+          .prepare(
+            `insert into people (id, household_id, name, age_group, email, sort, created_at)
+             select ?1, ?2, ?3, 'adult', ?4, (select coalesce(max(sort), 0) + 1 from people where household_id = ?2), ?5`,
+          )
+          .bind(v.newId, householdId, v.name!, v.email, now),
+  )
+  try {
+    const r = await db.batch(batch)
+    if (!r.at(-1)!.meta.changes) throw new ApiError(409, 'PERSON_TAKEN')
+  } catch (e) {
+    // The email still sits in another family: one family per email. Nothing was changed
+    if (isUnique(e)) throw new ApiError(409, 'ALREADY_IN_FAMILY')
+    throw e
+  }
 }
 
 // ---------- trips

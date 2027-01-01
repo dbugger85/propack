@@ -6,7 +6,9 @@ import { Chips } from '../components/Chips'
 import { useConfirm } from '../components/Confirm'
 import { NoInternet } from '../components/Guards'
 import { ItemSheet } from '../components/ItemSheet'
+import { PackerChips } from '../components/PackerChips'
 import { Sheet } from '../components/Sheet'
+import { ForecastLine, useForecast } from '../components/Weather'
 import { Button, Card, ErrorBox, Loading, Notice, Page, TopBar } from '../components/ui'
 import { normalise } from '../engine/keys'
 import { pairKey } from '../engine/learn'
@@ -22,6 +24,7 @@ import type { ItemRow } from '../lib/types'
 import { useTrip } from '../sync/useTrip'
 
 const SHARED = 'shared'
+const MINE = 'mine'
 type Toast = { text: string; undo?: () => void }
 
 export default function TripPage() {
@@ -31,13 +34,16 @@ export default function TripPage() {
 function TripView({ id }: { id: string }) {
   const go = useNavigate()
   const ask = useConfirm()
-  const { people, household, refresh } = useAuth()
-  const { trip, items, loadError, saveError, addItems, patchItem, reload } = useTrip(id)
+  const { people, me, household, refresh } = useAuth()
+  const { trip, items, loadError, saveError, addItems, patchItem, patchMany, reload } = useTrip(id)
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState('')
   const [menu, setMenu] = useState(false)
+  /** The section whose «Who packs?» is open */
+  const [packFor, setPackFor] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState<Toast | null>(null)
+  const f = useForecast(trip?.settings.place, trip?.start_date ?? '', trip?.end_date ?? '')
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 6000)
@@ -67,12 +73,21 @@ function TripView({ id }: { id: string }) {
 
   // Things added in the review after the trip were never on the list
   const on = items.filter((i) => i.state === 'list' && i.origin !== 'review')
-  const shown = sections.filter((s) => filter === 'all' || filter === (s.id ?? SHARED))
-  const visible = (i: ItemRow) => filter === 'all' || filter === (i.person_id ?? SHARED)
+  // Mine = what I pack: given to me, or for me and not given to anyone
+  const isMine = (i: ItemRow) => i.packer_id === me || (i.person_id === me && !i.packer_id)
+  const shown = sections.filter((s) => filter === 'all' || filter === (s.id ?? SHARED) || (filter === MINE && on.some((i) => i.person_id === s.id && isMine(i))))
+  const visible = (i: ItemRow) => filter === 'all' || filter === (i.person_id ?? SHARED) || (filter === MINE && i.person_id === me)
+  const counted = filter === MINE ? on.filter(isMine) : on
+  const onTrip = people.filter((p) => sections.some((s) => s.id === p.id))
+  const packed = sections.find((s) => (s.id ?? SHARED) === packFor)
+  // The name of who packs, unless it is the person it is for
+  const packerName = (i: ItemRow) => (i.packer_id && i.packer_id !== i.person_id ? people.find((p) => p.id === i.packer_id)?.name : undefined)
   const why = (i: ItemRow) => reasonText(parseReason(i.reason), trip.trip_type)
   const before = items.filter((i) => i.state === 'maybe' && i.suggested === 'before' && visible(i))
   const maybe = items.filter((i) => i.state === 'maybe' && i.suggested !== 'before' && i.origin !== 'review' && visible(i))
   const removed = items.filter((i) => i.state === 'removed' && visible(i))
+  // Offered when rain is coming. Jackets someone has removed stay removed
+  const rain = f?.rainDays ? items.filter((i) => i.state === 'maybe' && i.item_key === 'rain-jacket') : []
   const open = items.find((i) => i.id === openId)
   const nameOf = (i: ItemRow) => people.find((p) => p.id === i.person_id)?.name ?? 'Shared'
 
@@ -121,22 +136,39 @@ function TripView({ id }: { id: string }) {
       <Page>
         <div className="space-y-2">
           <p className="text-sm text-muted">{dateRange(trip.start_date, trip.end_date)}{trip.settings.destination && ` · ${trip.settings.destination}`}</p>
-          <PackedProgress done={on.filter((i) => i.packed).length} total={on.length} />
+          <PackedProgress done={counted.filter((i) => i.packed).length} total={counted.length} />
         </div>
+        {f && (
+          <ForecastLine f={f}>
+            {rain.length > 0 && (
+              <Button
+                variant="secondary" className="w-full"
+                onClick={() => { patchMany(rain.map((i) => i.id), { state: 'list' }); setToast({ text: 'Rain jackets are on the list', undo: () => patchMany(rain.map((i) => i.id), { state: 'maybe' }) }) }}
+              >
+                Add rain jackets
+              </Button>
+            )}
+          </ForecastLine>
+        )}
         <ErrorBox>{saveError || error}</ErrorBox>
         <Chips
-          label="Show" options={[{ value: 'all', label: 'Everyone' }, ...sections.map((s) => ({ value: s.id ?? SHARED, label: s.name }))]}
+          label="Show" options={[{ value: 'all', label: 'Everyone' }, ...(onTrip.length > 1 ? [{ value: MINE, label: 'Mine' }] : []), ...sections.map((s) => ({ value: s.id ?? SHARED, label: s.name }))]}
           isOn={(v) => v === filter} onTap={setFilter}
         />
         <Fold title="You brought this before" startOpen rows={before} button="Add" why={why} nameOf={filter === 'all' ? nameOf : undefined} onTap={(i) => patchItem(i.id, { state: 'list' })} />
         {shown.map((s) => {
-          const mine = on.filter((i) => i.person_id === s.id)
+          const mine = on.filter((i) => i.person_id === s.id && (filter !== MINE || isMine(i)))
           return (
             <Card key={s.id ?? SHARED} className="space-y-3">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="font-display text-2xl uppercase tracking-wide break-words">{s.name}</h2>
                 <span className="shrink-0 text-sm text-muted tabular-nums">{mine.filter((i) => i.packed).length} of {mine.length}</span>
               </div>
+              {onTrip.length > 1 && filter !== MINE && mine.some((i) => !i.packed) && (
+                <button type="button" className="-my-2 min-h-11 text-sm font-semibold text-brand" onClick={() => setPackFor(s.id ?? SHARED)}>
+                  Who packs {s.id ? 'for ' + s.name : 'the shared things'}?
+                </button>
+              )}
               {CATEGORIES.filter((c) => mine.some((i) => i.category === c)).map((c) => (
                 <div key={c}>
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{CATEGORY_LABEL[c]}</h3>
@@ -146,14 +178,16 @@ function TripView({ id }: { id: string }) {
                       menu={<button type="button" aria-label={`Change ${i.name}`} onClick={() => setOpenId(i.id)} className="-mr-2 h-12 w-11 shrink-0 text-xl text-muted">⋯</button>}
                     >
                       {i.name}{i.qty > 1 && <span className="font-semibold tabular-nums"> × {i.qty}</span>}
+                      {packerName(i) && <span className="ml-2 inline-block max-w-32 truncate rounded-full bg-brand-soft px-2 py-0.5 align-middle text-xs font-semibold text-brand">{packerName(i)}</span>}
                     </CheckRow>
                   ))}
                 </div>
               ))}
-              <AddItem label={`Add item for ${s.name}`} onAdd={(t) => add(t, s.id)} />
+              {(filter !== MINE || s.id === me) && <AddItem label={`Add item for ${s.name}`} onAdd={(t) => add(t, s.id)} />}
             </Card>
           )
         })}
+        {filter === MINE && !counted.length && <p className="py-4 text-center text-muted">Nothing is yours to pack yet. Tap ⋯ on an item to take it</p>}
         <Fold title="Maybe" rows={maybe} button="Add" nameOf={filter === 'all' ? nameOf : undefined} onTap={(i) => patchItem(i.id, { state: 'list' })} />
         <Fold title="Removed" rows={removed} button="Put back" nameOf={filter === 'all' ? nameOf : undefined} onTap={(i) => patchItem(i.id, { state: 'list' })} />
       </Page>
@@ -162,9 +196,21 @@ function TripView({ id }: { id: string }) {
         <ItemSheet
           key={open.id} item={open} reason={why(open)}
           pref={household?.prefs[pairKey(open.item_key, open.person_id)]?.pref} onPref={(p) => setPref(open, p)}
-          people={people.filter((p) => sections.some((s) => s.id === p.id))} onClose={() => setOpenId('')}
+          people={onTrip} onClose={() => setOpenId('')}
           onChange={(set) => patchItem(open.id, set)} onRemove={() => remove(open)}
         />
+      )}
+      {packed && (
+        <Sheet title={packed.id ? `Who packs for ${packed.name}?` : 'Who packs the shared things?'} onClose={() => setPackFor(null)}>
+          <p className="text-sm text-muted">This goes for everything not packed yet. You can change single items with ⋯</p>
+          <PackerChips
+            people={onTrip} value={undefined}
+            onPick={(packer_id) => {
+              patchMany(on.filter((i) => i.person_id === packed.id && !i.packed && i.packer_id !== packer_id).map((i) => i.id), { packer_id })
+              setPackFor(null)
+            }}
+          />
+        </Sheet>
       )}
       {menu && (
         <Sheet title={trip.name} onClose={() => setMenu(false)}>
