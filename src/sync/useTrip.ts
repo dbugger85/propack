@@ -53,5 +53,5 @@ export function useTrip(tripId: string) {
   const reload = useCallback(() => sync.reload(tripId), [sync, tripId])
   const queue = useMemo(() => all.filter((o) => o.tripId === tripId), [all, tripId])
   const items = useMemo(() => applyOps(server?.items ?? [], queue), [server, queue])
-  return { trip: server?.trip ?? null, items, saving: queue.length > 0, loadError, addItems, patchItem, patchMany, reload, listChanged: sync.listChanged }
+  return { trip: server?.trip ?? null, items, saving: queue.length > 0, loadError, addItems, patchItem, patchMany, reload, listChanged: () => sync.listChanged() }
 }

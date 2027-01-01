@@ -6,8 +6,8 @@ import { migrate, startServer, waitFor } from './local.mjs'
 // Own settings, with an empty email key, so a real one in .dev.vars is never used by the tests
 const vars = { DEV: '1', AUTH_SECRET: 't'.repeat(40), RESEND_API_KEY: '' }
 
-/** args: how node runs the file, e.g. ['--test'] */
-export async function runAll(files, { root, firstPort, args = [] }) {
+/** args: how node runs the file, e.g. ['--test']. extra: more settings for one file's server */
+export async function runAll(files, { root, firstPort, args = [], extra = {} }) {
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root)
   const results = await Promise.all(
@@ -15,7 +15,7 @@ export async function runAll(files, { root, firstPort, args = [] }) {
       const state = `${root}/${i}`
       const port = firstPort + i
       migrate(state)
-      const server = startServer({ state, port, vars, quiet: true })
+      const server = startServer({ state, port, vars: { ...vars, ...extra[file] }, quiet: true })
       let log = ''
       server.stdout.on('data', (d) => (log += d))
       server.stderr.on('data', (d) => (log += d))

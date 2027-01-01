@@ -16,6 +16,8 @@ const TEXT: Record<string, string> = {
   PERSON_TAKEN: 'Someone has just joined with that name. Choose again',
   LAST_MEMBER: 'You are the only one who can log in. Use Delete everything in Settings instead',
   HAS_LOGIN: 'This person can log in, so they cannot be removed here',
+  NOT_INVITED: 'You need a family link to use ProPack. Ask the person who told you about it to send you one',
+  TOO_MANY_TRIPS: 'You have 300 trips. Delete some old ones first',
   NOT_FOUND: 'This is no longer available',
 }
 export function errorText(e: unknown): string {

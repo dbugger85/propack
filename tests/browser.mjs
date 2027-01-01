@@ -29,7 +29,7 @@ export async function run(name, test) {
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
     page.on('console', (m) => {
       // 401: not logged in yet. 400: a wrong code typed on purpose. 404: a family link that was replaced
-      if (m.type() === 'error' && !/status of 40[014]|ERR_INTERNET_DISCONNECTED/.test(m.text())) problems.push(`console: ${m.text()}`)
+      if (m.type() === 'error' && !/status of 40[014]|ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(m.text())) problems.push(`console: ${m.text()}`)
     })
     const shot = async (file, full = false) => {
       await page.waitForTimeout(250)

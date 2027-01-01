@@ -45,7 +45,7 @@ export default function FamilyPage() {
     const mine = d.id === me
     const message = mine
       ? 'Leave this family? You are logged out, and need a new family link to come back'
-      : `Remove the login for ${d.name}? They no longer see your trips. Their name and items stay`
+      : `Remove the login for ${d.name}? They no longer see your trips. Their name and items stay. The family link stops working too`
     if (!(await ask(message, { confirm: mine ? 'Leave' : 'Remove', danger: true }))) return
     if (!mine) return run(() => api.removeMember(d.id))
     setBusy(true)

@@ -11,7 +11,8 @@
     "test:api": "node scripts/test-api.mjs",
     "db:migrate": "wrangler d1 migrations apply propack --local",
     "seed": "node scripts/seed.mjs",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "deploy": "npm test && npm run build && wrangler d1 migrations apply propack --remote && wrangler pages deploy --project-name propack --branch main"
   },
   "dependencies": {
     "react": "^19.3.1",

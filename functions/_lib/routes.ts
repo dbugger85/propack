@@ -1,7 +1,7 @@
 // Every route of the server part. tests/api.test.mjs imports ROUTES and fails when a route has no
 // «another family tries it» case, so a new route cannot be forgotten
 import type { InvitePreview, Me } from '../../src/lib/types.ts'
-import { clearCookie, endSession, newInviteCode, sessionCookie, startLogin, verifyLogin } from './auth.ts'
+import { clearCookie, endSession, mayStartFamily, newInviteCode, sessionCookie, startLogin, verifyLogin } from './auth.ts'
 import * as db from './db.ts'
 import { ApiError, bad, json, notFound, type Env } from './http.ts'
 import * as v from './validate.ts'
@@ -30,6 +30,14 @@ interface Route {
 const iso = (ms: number) => new Date(ms).toISOString()
 const ok = () => json({ ok: true })
 const INVITE_DAYS = 7
+const MAX_TRIPS = 300
+
+/** A code is sent only to people in a family, those who may start one, and those holding a working family link */
+async function mayLogIn(env: Env, email: string, invite: unknown, now: number): Promise<boolean> {
+  if (mayStartFamily(env, email) || (await db.isMember(env.DB, email))) return true
+  if (typeof invite !== 'string' || !invite || invite.length > 60) return false
+  return db.householdByInvite(env.DB, invite, iso(now)).then(() => true, (e) => { if (e instanceof ApiError) return false; throw e })
+}
 
 async function meBody(env: Env, email: string): Promise<Me> {
   const p = await env.DB.prepare('select id, household_id from people where email = ?')
@@ -43,10 +51,11 @@ export const ROUTES: Route[] = [
   {
     method: 'POST', path: '/login/start', access: 'open',
     run: async ({ env, request, body, now }) => {
-      const email = v.email(v.obj(body).email)
+      const o = v.obj(body)
+      const email = v.email(o.email)
       const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
-      const devCode = await startLogin(env, email, ip, now)
-      return json({ ok: true, ...(devCode ? { devCode } : {}) })
+      const { request: id, code } = await startLogin(env, email, ip, await mayLogIn(env, email, o.invite, now), now)
+      return json({ request: id, ...(code ? { devCode: code } : {}) })
     },
   },
   {
@@ -54,8 +63,8 @@ export const ROUTES: Route[] = [
     run: async ({ env, body, now }) => {
       const o = v.obj(body)
       const email = v.email(o.email)
-      if (typeof o.code !== 'string' || !/^\d{6}$/.test(o.code)) throw bad('WRONG_CODE')
-      const token = await verifyLogin(env, email, o.code, now)
+      if (typeof o.code !== 'string' || !/^\d{6}$/.test(o.code) || typeof o.request !== 'string' || o.request.length > 100) throw bad('WRONG_CODE')
+      const token = await verifyLogin(env, email, o.request, o.code, now)
       return json(await meBody(env, email), 200, { 'Set-Cookie': sessionCookie(env, token) })
     },
   },
@@ -72,6 +81,7 @@ export const ROUTES: Route[] = [
     method: 'POST', path: '/household', access: 'noFamily',
     run: async ({ env, body, email, now }) => {
       const o = v.obj(body)
+      if (!mayStartFamily(env, email)) throw new ApiError(403, 'NOT_INVITED')
       await db.createHousehold(
         env.DB,
         crypto.randomUUID(),
@@ -206,7 +216,10 @@ export const ROUTES: Route[] = [
       const trip = v.trip(o.trip, family)
       const items = v.itemRows(o.items, family)
       // Sent twice (bad connection)? It is already there
-      if ((await db.tripRev(env.DB, householdId, trip.id)) === null) await db.createTrip(env.DB, householdId, trip, items, iso(now))
+      if ((await db.tripRev(env.DB, householdId, trip.id)) === null) {
+        if ((await db.counts(env.DB, householdId, trip.id)).trips >= MAX_TRIPS) throw new ApiError(409, 'TOO_MANY_TRIPS')
+        await db.createTrip(env.DB, householdId, trip, items, iso(now))
+      }
       return json({ id: trip.id })
     },
   },
@@ -257,14 +270,18 @@ export const ROUTES: Route[] = [
       if (!Array.isArray(ops) || ops.length < 1 || ops.length > 50) throw bad()
       if ((await db.tripRev(env.DB, householdId, params.id)) === null) throw notFound()
       const family = await db.peopleIds(env.DB, householdId)
+      let room = v.MAX_ITEMS - (await db.counts(env.DB, householdId, params.id)).items
       const good: db.CheckedOp[] = []
       const rejected: string[] = []
       for (const raw of ops) {
         const o = v.obj(raw)
         const opId = v.id(o.opId)
         try {
-          if (o.kind === 'insert') good.push({ opId, kind: 'insert', row: v.itemRow(o.row, family) })
-          else if (o.kind === 'patch') good.push({ opId, kind: 'patch', id: v.id(o.id), set: v.itemPatch(o.set, family) })
+          if (o.kind === 'insert') {
+            const row = v.itemRow(o.row, family)
+            if (room-- <= 0) throw bad()
+            good.push({ opId, kind: 'insert', row })
+          } else if (o.kind === 'patch') good.push({ opId, kind: 'patch', id: v.id(o.id), set: v.itemPatch(o.set, family) })
           else throw bad()
         } catch (e) {
           if (!(e instanceof ApiError)) throw e

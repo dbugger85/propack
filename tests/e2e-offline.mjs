@@ -86,7 +86,8 @@ await run('offline', async ({ newPhone }) => {
   await page.reload()
   await page.getByLabel('Email').waitFor()
   await context.setOffline(false)
-  await page.waitForFunction(() => !localStorage.getItem('propack:logout-pending'))
+  // At once when the phone says it is online, else at the next try, every 20 seconds
+  await page.waitForFunction(() => !localStorage.getItem('propack:logout-pending'), null, { timeout: 25_000 })
   const r = await fetch(`${BASE}/api/me`, { headers: { Cookie: `${name}=${cookie.value}` } })
   assert.equal(r.status, 401)
 

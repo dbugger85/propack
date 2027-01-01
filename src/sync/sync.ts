@@ -236,7 +236,11 @@ export function createSync({ saved, api, later, alone }: World) {
      *  fetched at once, so the front page also works if the internet goes before it is opened */
     listChanged() {
       saved.remove('trips')
-      api.trips().then(({ trips }) => { if (!stopped) saved.write('trips', trips) }, () => {})
+      api.trips().then(({ trips }) => this.saveList(trips), () => {})
+    },
+    /** Not after logging out: an answer may arrive late */
+    saveList(list: TripSummary[]) {
+      if (!stopped) saved.write('trips', list)
     },
     forgetLost: () => set({ lost: 0 }),
     /** «3 of 40 packed» with our unsent changes counted in. old = the list is from last time, so our own copy knows better */

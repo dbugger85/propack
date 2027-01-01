@@ -106,8 +106,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await api.logout()
         setLogoutPending(false)
-      } catch {
-        // at the next start, or when the internet is back
+      } catch (e) {
+        // «Not logged in» is also an answer: it is done. Otherwise at the next start, or when the internet is back
+        if (!noAnswer(e)) setLogoutPending(false)
       }
       return setChecking(false)
     }

@@ -54,7 +54,7 @@ export default function JoinPage() {
         {top}
         <Title>You are invited</Title>
         <p>Someone wants to pack together with you on ProPack. Log in with your own email to join</p>
-        <Card><LoginForm email={email} /></Card>
+        <Card><LoginForm email={email} invite={code} /></Card>
       </Page>
     )
   if (!preview) {

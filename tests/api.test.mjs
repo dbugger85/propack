@@ -339,6 +339,32 @@ test('the place for the forecast: kept rounded, wrong ones refused', async () =>
   for (const bad of [{ lat: 91, lon: 0 }, { lat: 1 }, { lat: '1', lon: 1 }, 'x', [1, 2]]) await expectError(set(bad), 400)
 })
 
+test('limits: 1000 items in a trip, 300 trips in a family', async () => {
+  const c = await makeFamily('limits')
+  const t = await makeTrip(c, Array.from({ length: 999 }, () => item()))
+  const [a, b] = [insert(item()), insert(item())]
+  const r = await ok(c, 'POST', `/trips/${t.id}/ops`, { ops: [a, b, patch(t.items[0].id, { packed: 1 })] })
+  assert.deepEqual([r.rejected, r.items.length], [[b.opId], 2])
+  const add = db.prepare("insert into trips (id, household_id, name, trip_type, start_date, end_date, settings, people, created_at) select ?, household_id, 'x', 'ski', '2027-01-01', '2027-01-01', '{}', '[]', 'x' from people where id = ?")
+  for (let i = 0; i < 299; i++) add.run(uid(), c.me)
+  await expectError(call(c, 'POST', '/trips', { trip: trip(c), items: [] }), 409, 'TOO_MANY_TRIPS')
+  await ok(c, 'POST', '/trips', { trip: trip(c, { id: t.id }), items: [] }) // sending an old one again is still fine
+})
+test('family link: someone taken out cannot come back with it', async () => {
+  const c = await makeFamily('out')
+  await ok(c, 'POST', '/invite')
+  const { code } = (await ok(c, 'GET', '/me')).household.invite
+  const p = await login(address('p'))
+  await ok(p, 'POST', `/invite/${code}/join`, { personId: c.people[1] })
+  await ok(c, 'DELETE', `/members/${c.people[1]}`)
+  const again = await login(p.email)
+  await expectError(call(again, 'POST', `/invite/${code}/join`, { personId: c.people[1] }), 404, 'INVITE_UNKNOWN')
+  // A removal that is refused (the last login) leaves the link alone
+  await ok(c, 'POST', '/invite')
+  await expectError(call(c, 'DELETE', `/members/${c.me}`), 409, 'LAST_MEMBER')
+  assert.ok((await ok(c, 'GET', '/me')).household.invite)
+})
+
 test('always and never: set, change, take away, also with odd characters', async () => {
   const prefs = async () => (await ok(A, 'GET', '/me')).household.prefs
   const key = 'c:mum\'s "odd" | $.x → ☃'
@@ -385,7 +411,6 @@ test('delete everything: the family, its logins and codes are gone, others are u
   for (const [sql, arg] of [
     ['select count(*) n from households where id = ?', hid], ['select count(*) n from people where household_id = ?', hid],
     ['select count(*) n from trips where household_id = ?', hid], ['select count(*) n from sessions where email = ?', c.email],
-    ['select count(*) n from login_codes where email = ?', c.email],
   ]) assert.equal(db.prepare(sql).get(arg).n, 0, sql)
   assert.equal(db.prepare('select count(*) n from items where trip_id not in (select id from trips)').get().n, 0)
   assert.equal(snapshot(A), was)

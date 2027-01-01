@@ -53,11 +53,11 @@ export async function expectError(promise, status, code) {
 }
 export const address = (label) => `${label}-${uid().slice(0, 8)}@example.com`
 
-export async function login(email) {
-  const { devCode } = await ok(null, 'POST', '/login/start', { email })
-  const r = await call(null, 'POST', '/login/verify', { email, code: devCode })
+export async function login(email, invite) {
+  const { request, devCode } = await ok(null, 'POST', '/login/start', { email, invite })
+  const r = await call(null, 'POST', '/login/verify', { email, request, code: devCode })
   assert.equal(r.status, 200, JSON.stringify(r.body))
-  return { email, cookie: r.setCookie.split(';')[0], setCookie: r.setCookie, code: devCode }
+  return { email, cookie: r.setCookie.split(';')[0], setCookie: r.setCookie, code: devCode, request }
 }
 /** A logged-in user with a family of four */
 export async function makeFamily(label) {

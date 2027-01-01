@@ -3,6 +3,11 @@ export interface Env {
   AUTH_SECRET: string
   MAIL_FROM: string
   RESEND_API_KEY?: string
+  /** The one address the app answers on. Every old deployment keeps an address of its own, and must not */
+  HOST?: string
+  /** Who may start a family: addresses with commas between. «SIGNUP = open» lets anyone in */
+  ALLOWED_EMAILS?: string
+  SIGNUP?: string
   /** "1" only on the laptop (.dev.vars) */
   DEV?: string
 }

@@ -8,6 +8,7 @@ const DAY = 24 * 60 * MINUTE
 export const CODE_MINUTES = 10
 export const MAX_TRIES = 5
 export const PER_EMAIL_HOUR = 5
+export const PER_EMAIL_DAY = 10
 export const PER_IP_HOUR = 20
 export const TOTAL_DAY = 40
 export const SESSION_DAYS = 180
@@ -68,10 +69,33 @@ function readCookie(env: Env, request: Request): string | null {
 
 // ---------- login
 
-/** Sends a code. Returns it only in development */
-export async function startLogin(env: Env, email: string, ip: string, now: number): Promise<string | undefined> {
+/** May this address start a family? On the live site only those on the owner's list, unless it is set to open */
+export function mayStartFamily(env: Env, email: string): boolean {
+  if (env.SIGNUP === 'open') return true
+  if (env.SIGNUP !== 'invited' && isDev(env)) return true
+  return (env.ALLOWED_EMAILS ?? '').toLowerCase().split(/[\s,;]+/).includes(email)
+}
+/** One home has billions of IPv6 addresses, so those are counted by network (the first half) */
+export function networkOf(ip: string): string {
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.toLowerCase().split('::')
+  const a = head ? head.split(':') : []
+  const b = tail ? tail.split(':') : []
+  const all = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b]
+  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64'
+}
+
+/**
+ * Sends a code. Returns the id of this request, which must come back with the code, and in development
+ * the code. For an address that may not use the app nothing is sent and nothing is stored, and the answer
+ * looks the same
+ */
+export async function startLogin(env: Env, email: string, ip: string, known: boolean, now: number): Promise<{ request: string; code?: string }> {
+  const request = newToken()
+  if (!known) return { request }
   const db = env.DB
   const code = newCode()
+  const address = await codeHash(env.AUTH_SECRET, email, 'address')
   const hash = await codeHash(env.AUTH_SECRET, email, code)
   const t = iso(now)
   const results = await db.batch([
@@ -80,37 +104,35 @@ export async function startLogin(env: Env, email: string, ip: string, now: numbe
     // The limits and the insert are one statement, so many requests at once cannot slip past
     db
       .prepare(
-        `insert into login_codes (email, code_hash, ip, created_at, expires_at)
-         select ?1, ?2, ?3, ?4, ?5
-         where (select count(*) from login_codes where email = ?1 and created_at > ?6) < ${PER_EMAIL_HOUR}
+        `insert into login_codes (address_hash, request_hash, code_hash, ip, created_at, expires_at)
+         select ?1, ?7, ?2, ?3, ?4, ?5
+         where (select count(*) from login_codes where address_hash = ?1 and created_at > ?6) < ${PER_EMAIL_HOUR}
+           and (select count(*) from login_codes where address_hash = ?1) < ${PER_EMAIL_DAY}
            and (select count(*) from login_codes where ip = ?3 and created_at > ?6) < ${PER_IP_HOUR}
            and (select count(*) from login_codes) < ${TOTAL_DAY}
          returning id`,
       )
-      .bind(email, hash, ip, t, iso(now + CODE_MINUTES * MINUTE), iso(now - 60 * MINUTE)),
+      .bind(address, hash, networkOf(ip), t, iso(now + CODE_MINUTES * MINUTE), iso(now - 60 * MINUTE), await tokenHash(request)),
   ])
-  const row = results[2].results[0] as { id: number } | undefined
-  if (!row) throw new ApiError(429, 'TOO_MANY')
-  // Older codes stop working. They are kept (not deleted) for a day, because the limits count them
-  await db.prepare('update login_codes set expires_at = created_at where email = ? and id < ?').bind(email, row.id).run()
+  if (!results[2].results.length) throw new ApiError(429, 'TOO_MANY')
   await sendCode(env, email, code)
-  return isDev(env) ? code : undefined
+  return { request, code: isDev(env) ? code : undefined }
 }
 
-/** Right code → a new session's token. Wrong, old, used or tried too often → the same error */
-export async function verifyLogin(env: Env, email: string, code: string, now: number): Promise<string> {
+/** Right code for that request → a new session's token. Wrong, old, used or tried too often → the same error */
+export async function verifyLogin(env: Env, email: string, request: string, code: string, now: number): Promise<string> {
   const db = env.DB
   const wrong = new ApiError(400, 'WRONG_CODE')
   // Counts the try before checking it, in one statement: parallel guesses cannot get extra tries
   const row = await db
     .prepare(
       `update login_codes set attempts = attempts + 1
-       where id = (select id from login_codes where email = ?1 and expires_at > ?2 order by id desc limit 1)
-         and attempts < ${MAX_TRIES}
+       where request_hash = ?1 and expires_at > ?2 and attempts < ${MAX_TRIES}
        returning id, code_hash`,
     )
-    .bind(email, iso(now))
+    .bind(await tokenHash(request), iso(now))
     .first<{ id: number; code_hash: string }>()
+  // The hash covers the address too, so a request for one address cannot log in another
   if (!row || !sameHash(row.code_hash, await codeHash(env.AUTH_SECRET, email, code))) throw wrong
   // Use the code up. Only one of two simultaneous logins with the same code gets through
   const used = await db

@@ -6,17 +6,18 @@ import { Button, ErrorBox, Field, Input } from './ui'
 
 /** Remembered for 10 minutes: the phone may reload the app while the user reads the code in the mail app */
 const SENT_KEY = 'propack:code-sent'
-function sentRecently(): string {
+interface Sent { email: string; request: string; sentAt: number }
+function sentRecently(): Sent | null {
   try {
-    const s = JSON.parse(localStorage.getItem(SENT_KEY) ?? 'null') as { email: string; sentAt: number } | null
-    return s && Date.now() - s.sentAt < 10 * 60_000 ? s.email : ''
+    const s = JSON.parse(localStorage.getItem(SENT_KEY) ?? 'null') as Sent | null
+    return s?.request && Date.now() - s.sentAt < 10 * 60_000 ? s : null
   } catch {
-    return ''
+    return null
   }
 }
-function rememberSent(email: string | null) {
+function rememberSent(sent: Sent | null) {
   try {
-    if (email) localStorage.setItem(SENT_KEY, JSON.stringify({ email, sentAt: Date.now() }))
+    if (sent) localStorage.setItem(SENT_KEY, JSON.stringify(sent))
     else localStorage.removeItem(SENT_KEY)
   } catch {
     // only a convenience
@@ -24,10 +25,11 @@ function rememberSent(email: string | null) {
 }
 
 /** Login with a code by email, no password */
-export function LoginForm({ email: first = '', onDone }: { email?: string; onDone?: () => void }) {
+export function LoginForm({ email: first = '', invite }: { email?: string; invite?: string }) {
   const { accept } = useAuth()
-  const [email, setEmail] = useState(() => sentRecently() || first)
-  const [sent, setSent] = useState(() => !!sentRecently())
+  const [email, setEmail] = useState(() => sentRecently()?.email ?? first)
+  /** The request the code belongs to. Empty = not asked yet */
+  const [request, setRequest] = useState(() => sentRecently()?.request ?? '')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -37,10 +39,10 @@ export function LoginForm({ email: first = '', onDone }: { email?: string; onDon
     setError('')
     setBusy(true)
     try {
-      const { devCode } = await api.loginStart(address)
-      rememberSent(address)
+      const { request, devCode } = await api.loginStart(address, invite)
+      rememberSent({ email: address, request, sentAt: Date.now() })
       setCode(devCode ?? '')
-      setSent(true)
+      setRequest(request)
     } catch (e) {
       setError(errorText(e))
     }
@@ -50,17 +52,16 @@ export function LoginForm({ email: first = '', onDone }: { email?: string; onDon
     setError('')
     setBusy(true)
     try {
-      const me = await api.loginVerify(address, code.replace(/\D/g, ''))
+      const me = await api.loginVerify(address, request, code.replace(/\D/g, ''))
       rememberSent(null)
       accept(me)
-      onDone?.()
     } catch (e) {
       setError(errorText(e))
       setBusy(false)
     }
   }
 
-  if (!sent)
+  if (!request)
     return (
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <Field label="Email">
@@ -75,7 +76,7 @@ export function LoginForm({ email: first = '', onDone }: { email?: string; onDon
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void verify() }}>
       <p className="text-sm">
-        We sent an email to <strong className="break-all">{address}</strong>. Type the code from the email here
+        If <strong className="break-all">{address}</strong> can use ProPack, an email is on its way. Type the code from it here
       </p>
       <Field label="Code from the email">
         <Input
@@ -89,7 +90,7 @@ export function LoginForm({ email: first = '', onDone }: { email?: string; onDon
       </Button>
       <button
         type="button" className="min-h-11 text-sm text-brand underline"
-        onClick={() => { rememberSent(null); setSent(false); setCode(''); setError('') }}
+        onClick={() => { rememberSent(null); setRequest(''); setCode(''); setError('') }}
       >
         Wrong email, or no email? Try again
       </button>

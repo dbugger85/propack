@@ -1,6 +1,7 @@
 // Family, a trip, its list and the settings
 import assert from 'node:assert/strict'
 import { BASE, run } from './browser.mjs'
+import { address, login } from './helpers.mjs'
 
 await run('list', async ({ page, context, shot, btn, radio, saved }) => {
   // Log in
@@ -124,4 +125,21 @@ await run('list', async ({ page, context, shot, btn, radio, saved }) => {
   await page.getByLabel(/Type DELETE/).fill('delete')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await page.waitForURL('**/login**')
+
+  // Logged out on the server, but the answer was lost on the way: the app must not go on asking forever
+  const [name, value] = (await login(address('lost'))).cookie.split('=')
+  await context.addCookies([{ name, value, url: BASE }])
+  await page.goto(`${BASE}/`)
+  await page.waitForURL('**/welcome')
+  await page.getByLabel('Your name').fill('Adult A')
+  await btn('Done').click()
+  await page.getByText('No trips yet').waitFor()
+  await page.goto(`${BASE}/settings`)
+  await page.route('**/api/logout', async (r) => { await r.fetch(); await r.abort() }, { times: 1 })
+  await btn('Log out').click()
+  await page.waitForURL('**/login**')
+  assert.equal(await page.evaluate(() => localStorage.getItem('propack:logout-pending')), '1')
+  await page.reload()
+  await page.waitForFunction(() => !localStorage.getItem('propack:logout-pending'))
+  await page.getByLabel('Email').waitFor()
 })

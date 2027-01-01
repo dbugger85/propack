@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { codeHash, newCode, newToken, sameHash } from '../functions/_lib/auth.ts'
+import { codeHash, mayStartFamily, networkOf, newCode, newToken, sameHash } from '../functions/_lib/auth.ts'
+import type { Env } from '../functions/_lib/http.ts'
 import { addDays, dateRange, nightsBetween } from '../src/lib/format.ts'
 import { fromTyped } from '../src/lib/makeItems.ts'
 import type { Op } from '../src/lib/types.ts'
@@ -15,6 +16,24 @@ test('login codes are 6 digits, tokens are long, hashes depend on the address', 
   assert.ok(!sameHash(a, await codeHash(s, 'b@example.com', '123456')))
   assert.ok(sameHash(a, await codeHash(s, 'a@example.com', '123456')))
   await assert.rejects(codeHash('', 'a@example.com', '123456'))
+})
+test('who may start a family: closed unless it is opened on purpose', () => {
+  const may = (env: object, email = 'a@example.com') => mayStartFamily(env as Env, email)
+  assert.equal(may({}), false)
+  assert.equal(may({ ALLOWED_EMAILS: '' }), false)
+  assert.equal(may({ ALLOWED_EMAILS: 'b@example.com, A@example.com' }), true)
+  assert.equal(may({ ALLOWED_EMAILS: 'aa@example.com,a@example.com.no' }), false)
+  assert.equal(may({ SIGNUP: 'open' }), true)
+  assert.equal(may({ DEV: '1' }), true)
+  assert.equal(may({ DEV: '1', RESEND_API_KEY: 'x' }), false)
+  assert.equal(may({ DEV: '1', SIGNUP: 'invited' }), false)
+})
+test('the network of an address', () => {
+  assert.equal(networkOf('203.0.113.7'), '203.0.113.7')
+  assert.equal(networkOf('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64')
+  assert.equal(networkOf('2001:0DB8:0001:2::9'), '2001:db8:1:2::/64')
+  assert.equal(networkOf('2001:db8::1'), '2001:db8:0:0::/64')
+  assert.equal(networkOf('::1'), '0:0:0:0::/64')
 })
 test('dates', () => {
   assert.equal(nightsBetween('2027-03-26', '2027-03-29'), 3) // over the clock change

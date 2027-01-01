@@ -37,8 +37,9 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 
 type Saved = { ok: true }
 export const api = {
-  loginStart: (email: string) => call<{ ok: true; devCode?: string }>('POST', '/login/start', { email }),
-  loginVerify: (email: string, code: string) => call<Me>('POST', '/login/verify', { email, code }),
+  /** invite: the code of a family link, which lets a new person log in */
+  loginStart: (email: string, invite?: string) => call<{ request: string; devCode?: string }>('POST', '/login/start', { email, invite }),
+  loginVerify: (email: string, request: string, code: string) => call<Me>('POST', '/login/verify', { email, request, code }),
   logout: () => call<Saved>('POST', '/logout'),
   me: () => call<Me>('GET', '/me'),
   createHousehold: (v: { name: string; myName: string; personId: string }) => call<Me>('POST', '/household', v),

@@ -28,7 +28,7 @@ export default function HomePage() {
       setTrips(trips)
       setOld(false)
       setFailed(false)
-      savedFor(email).write('trips', trips)
+      sync?.saveList(trips)
       sync?.tidy(trips, addDays(today(), -30))
     } catch {
       setFailed(true)

@@ -1,14 +1,18 @@
 # ProPack: website + functions/ (the server part) + one small D1 database.
-# The database id is filled in when the live database is made (docs/build.md, phase 4)
+# Hosting your own copy: change MAIL_FROM, HOST and database_id (README). The id is not a secret
 name = "propack"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 
 [vars]
-MAIL_FROM = "ProPack <propack@example.com>"
+MAIL_FROM = "ProPack <propack@substitutor.no>"
+# The only address the server part answers on (not used on the laptop)
+HOST = "propack.primetime.re"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "propack"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "524cb513-fe3a-4a81-a35f-a729b6a93dfd"
+# The name of the local database on the laptop
+preview_database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"

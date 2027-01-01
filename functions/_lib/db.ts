@@ -54,12 +54,12 @@ export async function createHousehold(
 export async function renameHousehold(db: DB, householdId: string, name: string) {
   await db.prepare('update households set name = ? where id = ?').bind(name, householdId).run()
 }
-/** Everything, including the logins of everyone in the family */
+/** Everything, including the logins of everyone in the family. Login codes stay for their day (only a hash of the
+ *  address is in them): the email limits count them */
 export async function deleteHousehold(db: DB, householdId: string) {
   const emails = '(select email from people where household_id = ? and email is not null)'
   await db.batch([
     db.prepare(`delete from sessions where email in ${emails}`).bind(householdId),
-    db.prepare(`delete from login_codes where email in ${emails}`).bind(householdId),
     db.prepare('delete from households where id = ?').bind(householdId),
   ])
 }
@@ -127,7 +127,8 @@ export async function deletePerson(db: DB, householdId: string, personId: string
   return 'ok'
 }
 
-/** Takes the login away from a person and ends their sessions. The last login stays */
+/** Takes the login away from a person, ends their sessions and stops the family link, which they have seen.
+ *  The last login stays */
 export async function removeMember(db: DB, householdId: string, personId: string): Promise<'ok' | 'missing' | 'last'> {
   const p = await db
     .prepare('select email from people where id = ? and household_id = ? and email is not null')
@@ -138,7 +139,7 @@ export async function removeMember(db: DB, householdId: string, personId: string
   const notLast = '(select count(*) from people where household_id = ?2 and email is not null) > 1'
   const r = await db.batch([
     db.prepare(`delete from sessions where email = ?1 and ${notLast}`).bind(p.email, householdId),
-    db.prepare(`delete from login_codes where email = ?1 and ${notLast}`).bind(p.email, householdId),
+    db.prepare(`update households set invite_code = null, invite_expires_at = null where id = ?1 and ${notLast}`).bind(householdId, householdId),
     db.prepare(`update people set email = null where email = ?1 and household_id = ?2 and ${notLast}`).bind(p.email, householdId),
   ])
   return r[2].meta.changes ? 'ok' : 'last'
@@ -264,6 +265,22 @@ export async function tripWithItems(db: DB, householdId: string, tripId: string)
   if (!row) return null
   const { rev, ...rest } = row
   return { rev, trip: toTrip(rest) as Trip, items: i.results as unknown as ItemRow[] }
+}
+
+/** How many trips the family has, and how many items one trip has: for the limits */
+export async function counts(db: DB, householdId: string, tripId: string): Promise<{ trips: number; items: number }> {
+  const r = await db
+    .prepare(
+      `select (select count(*) from trips where household_id = ?1) as trips,
+              (select count(*) from items where trip_id = (select id from trips where id = ?2 and household_id = ?1)) as items`,
+    )
+    .bind(householdId, tripId)
+    .first<{ trips: number; items: number }>()
+  return r!
+}
+/** Has someone in a family this address? Only for deciding whether a login code may be sent */
+export async function isMember(db: DB, email: string): Promise<boolean> {
+  return !!(await db.prepare('select 1 from people where email = ?').bind(email).first())
 }
 
 /** The trip and all its items in one transaction, so nothing is ever half-made */
