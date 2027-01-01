@@ -41,7 +41,10 @@ export function TopBar({ title, back, backState, right, wide = false }: { title:
       <div className={`mx-auto flex ${wide ? 'max-w-4xl' : 'max-w-xl'} items-center gap-3 px-4 py-3`}>
         {back ? (
           <Link to={back} state={backState} className="glass-control -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-brand" aria-label="Back">
-            ←
+            {/* Drawn, not the character «←»: that one sits too low in the circle */}
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5M11.5 5.5 5 12l6.5 6.5" />
+            </svg>
           </Link>
         ) : (
           <Logo />
