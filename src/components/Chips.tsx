@@ -25,7 +25,7 @@ export function Chips<T extends string>({
             {...(multi ? { 'aria-pressed': on } : { role: 'radio', 'aria-checked': on })}
             onClick={() => onTap(o.value)}
             className={`min-h-11 rounded-full px-4 font-semibold transition-colors ${big ? 'text-base' : 'text-sm'} ${
-              on ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-line'
+              on ? 'glass-brand text-white' : 'glass-control text-ink'
             }`}
           >
             {o.label}

@@ -91,6 +91,45 @@ export function pref(v: unknown, family: Set<string>): { key: string; value: Sav
       : { pref: oneOf(o.pref, ['always', 'never'] as const), name: text(o.name, 60, 'INVALID_NAME'), category: oneOf(o.category, CATEGORIES) },
   }
 }
+/** A change to a kind of trip (src/lib/types.ts, SavedKind). whole: enough to make an own kind */
+export function kind(v: unknown, family: Set<string>): { id: string; set: Obj | null; whole: boolean } {
+  const o = obj(v)
+  const builtIn = (TRIP_TYPES as readonly unknown[]).includes(o.id)
+  const kindId = builtIn ? (o.id as string) : id(o.id)
+  if (o.set === null) return { id: kindId, set: null, whole: false }
+  const s = obj(o.set)
+  const set: Obj = {}
+  // Only a built-in kind can go back to its first name
+  if (s.name !== undefined) set.name = s.name === null && builtIn ? null : text(s.name, 40, 'INVALID_NAME')
+  if (s.base !== undefined) {
+    if (builtIn) throw bad()
+    set.base = oneOf(s.base, TRIP_TYPES)
+  }
+  if (s.hidden !== undefined) set.hidden = bool(s.hidden ?? false) || null
+  if (s.removed !== undefined) {
+    if (!builtIn) throw bad()
+    set.removed = bool(s.removed ?? false) || null
+  }
+  if (s.items !== undefined) {
+    const all = Object.entries(obj(s.items))
+    if (all.length > 500) throw bad()
+    set.items = Object.fromEntries(all.map(([k, item]) => {
+      const at = k.lastIndexOf('|')
+      const who = k.slice(at + 1)
+      if (at < 1 || (who && who !== '*' && item !== null && !family.has(who)) || who.length > 36) throw bad()
+      const key = `${text(k.slice(0, at), 70)}|${who}`
+      if (item === null) return [key, null]
+      const i = obj(item)
+      return [key, {
+        pref: oneOf(i.pref, ['always', 'never'] as const), name: text(i.name, 60, 'INVALID_NAME'), category: oneOf(i.category, CATEGORIES),
+        // null, not left out: the change is merged into what is there, and an old number must go
+        qty: i.qty === undefined ? null : int(i.qty, 1, 99),
+      }]
+    }))
+  }
+  if (!Object.keys(set).length) throw bad()
+  return { id: kindId, set, whole: builtIn || (!!set.name && !!set.base) }
+}
 /** Ids of people coming: at least one, all from the caller's family */
 export function travellers(v: unknown, family: Set<string>): string[] {
   if (!Array.isArray(v) || v.length < 1 || v.length > 50) throw bad()
@@ -107,6 +146,7 @@ export function trip(v: unknown, family: Set<string>): Trip {
     id: id(o.id),
     name: tripName(o.name),
     trip_type: oneOf(o.trip_type, TRIP_TYPES),
+    kind: orNull(o.kind ?? null, id),
     start_date: start,
     end_date: end,
     settings: settings(o.settings),

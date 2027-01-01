@@ -17,6 +17,8 @@ export type Place = 'list' | 'before' | 'maybe'
 
 export interface TripInput {
   type: TripType
+  /** The family's own kind of trip (its id). Learning is per kind; the plain rules follow type */
+  kind?: string | null
   /** End date minus start date; 0 = day trip */
   nights: number
   climate: Climate
@@ -43,6 +45,7 @@ export interface PastItem {
 export interface PastTrip {
   id: string
   type: TripType
+  kind?: string | null
   endDate: string
   items: PastItem[]
 }
@@ -55,6 +58,18 @@ export interface Pref {
   category: Category
 }
 
+/** The family's own answer for one kind of trip */
+export interface KindItem {
+  key: string
+  /** null = shared, '*' = each person, else a person's id */
+  who: string | null
+  pref: 'always' | 'never'
+  name: string
+  category: Category
+  /** How many, until a trip has shown how many are really brought */
+  qty?: number
+}
+
 /** Why an item is suggested. The learned kinds are made by phase 2 */
 export type Reason =
   | { kind: 'rule' }
@@ -63,8 +78,10 @@ export type Reason =
   | { kind: 'related'; type: TripType }
   | { kind: 'everywhere' }
   | { kind: 'missed' }
+  | { kind: 'removed' }
   | { kind: 'removedTwice' }
   | { kind: 'always' }
+  | { kind: 'own' }
 
 export interface Suggestion {
   key: string

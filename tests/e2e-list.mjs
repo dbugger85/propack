@@ -111,6 +111,7 @@ await run('list', async ({ page, context, shot, btn, radio, saved }) => {
   await btn('Colours: Light. Tap to change').click()
   await btn('Colours: Dark. Tap to change').waitFor()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.mode), 'dark')
+  assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'), '/manifest-dark.webmanifest')
   await shot('14-settings-dark')
   await page.goto(`${BASE}/`)
   await page.getByText('Coming up').waitFor()

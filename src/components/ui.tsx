@@ -5,10 +5,10 @@ import { ThemeButton } from './ThemeButton'
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-white shadow-[0_4px_14px_rgb(15_76_92/0.28)] hover:bg-brand-dark disabled:bg-line disabled:text-muted disabled:shadow-none',
-  secondary: 'bg-white text-ink ring-1 ring-line shadow-sm hover:bg-cream disabled:text-muted/70',
+  primary: 'text-white not-disabled:glass-brand hover:brightness-110 disabled:glass-field disabled:text-muted',
+  secondary: 'glass-control text-ink disabled:text-muted/70',
   ghost: 'text-brand hover:bg-brand-soft disabled:text-muted/70',
-  danger: 'bg-white text-red-700 ring-1 ring-red-300 hover:bg-red-50',
+  danger: 'glass-control text-red-700',
 }
 
 export function Button({
@@ -19,7 +19,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 py-2 font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 py-2 font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed ${variants[variant]} ${className}`}
       {...props}
     />
   )
@@ -27,7 +27,7 @@ export function Button({
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[20px] bg-white/85 p-4 shadow-card ring-1 ring-line/80 ${className}`}>{children}</section>
+    <section className={`glass rounded-[26px] p-4 ${className}`}>{children}</section>
   )
 }
 
@@ -35,21 +35,21 @@ export function Page({ children, wide = false }: { children: ReactNode; wide?: b
   return <main className={`page-in mx-auto w-full ${wide ? 'max-w-4xl' : 'max-w-xl'} space-y-4 px-4 py-5`}>{children}</main>
 }
 
-export function TopBar({ title, back, right, wide = false }: { title: string; back?: string; right?: ReactNode; wide?: boolean }) {
+export function TopBar({ title, back, backState, right, wide = false }: { title: string; back?: string; backState?: unknown; right?: ReactNode; wide?: boolean }) {
   return (
-    <header className="no-print sticky top-0 z-10 border-b border-line/70 bg-cream/90">
+    <header className="no-print glass-bar sticky top-0 z-10">
       <div className={`mx-auto flex ${wide ? 'max-w-4xl' : 'max-w-xl'} items-center gap-3 px-4 py-3`}>
         {back ? (
-          <Link to={back} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-2xl text-brand" aria-label="Back">
+          <Link to={back} state={backState} className="glass-control -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-brand" aria-label="Back">
             ←
           </Link>
         ) : (
           <Logo />
         )}
-        <h1 className="flex-1 truncate font-display text-2xl leading-none uppercase tracking-wide">
+        <h1 className="min-w-0 flex-1 truncate text-xl leading-tight font-bold tracking-tight">
           {title || <span className="inline-block h-6 w-44 max-w-full animate-pulse rounded-lg bg-line/80 align-middle" />}
         </h1>
-        <div className="-mr-2 flex items-center">
+        <div className="glass-control -mr-1 flex items-center rounded-full">
           <ThemeButton />
           {right}
         </div>
@@ -77,7 +77,7 @@ export function Field({
 }
 
 const inputClass =
-  'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20'
+  'glass-field w-full rounded-2xl px-4 py-2.5 text-base outline-none focus:ring-2 focus:ring-brand/50'
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${inputClass} ${props.className ?? ''}`} />
@@ -97,9 +97,9 @@ export function Loading({ title, back, wide = false, inline = false }: { title?:
     <div className="skeleton-in space-y-4" aria-busy="true" role="status">
       <span className="sr-only">Loading</span>
       <div className="h-6 w-2/3 animate-pulse rounded-lg bg-line/80" />
-      <div className="h-32 animate-pulse rounded-[20px] bg-white/70 ring-1 ring-line/60" />
-      <div className="h-20 animate-pulse rounded-[20px] bg-white/70 ring-1 ring-line/60" />
-      {!inline && <div className="h-20 animate-pulse rounded-[20px] bg-white/70 ring-1 ring-line/60" />}
+      <div className="h-32 animate-pulse glass rounded-[26px]" />
+      <div className="h-20 animate-pulse glass rounded-[26px]" />
+      {!inline && <div className="h-20 animate-pulse glass rounded-[26px]" />}
     </div>
   )
   if (inline) return blocks
@@ -154,7 +154,7 @@ export function Brand() {
   )
 }
 
-/** Title in the condensed display font. */
+/** A large page title */
 export function Title({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <h1 className={`font-display text-[32px] leading-[1.05] tracking-wide uppercase ${className}`}>{children}</h1>
+  return <h1 className={`text-[32px] leading-[1.1] font-bold tracking-tight ${className}`}>{children}</h1>
 }

@@ -199,6 +199,14 @@ export const ROUTES: Route[] = [
   },
 
   {
+    method: 'POST', path: '/kinds', access: 'family',
+    run: async ({ env, body, householdId }) => {
+      const k = v.kind(body, await db.peopleIds(env.DB, householdId))
+      if (!(await db.setKind(env.DB, householdId, k.id, k.set, k.whole))) throw new ApiError(409, 'KIND_NOT_SAVED')
+      return ok()
+    },
+  },
+  {
     method: 'GET', path: '/friend-invites', access: 'family',
     run: async ({ env, householdId, now }) => json({ unused: await db.friendInvites(env.DB, householdId, iso(now)) }),
   },

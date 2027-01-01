@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { codeHash, mayStartFamily, networkOf, newCode, newToken, sameHash } from '../functions/_lib/auth.ts'
@@ -83,4 +84,12 @@ test('forecast: summary, words and warm/mild/cold', () => {
   assert.equal(summarise(day([null]), 1), null)
   const warm = summarise(day([22]), 1)
   assert.deepEqual([autoClimate('beach', null), autoClimate('city', null), autoClimate('city', warm), autoClimate('beach', cold), autoClimate('ski', warm)], ['warm', 'mild', 'warm', 'cold', 'cold'])
+})
+
+test('the light and dark manifests differ only in colour, so they are the same app', () => {
+  const read = (f: string) => JSON.parse(readFileSync(`public/${f}`, 'utf8'))
+  const light = read('manifest.webmanifest')
+  const dark = read('manifest-dark.webmanifest')
+  assert.notEqual(light.theme_color, dark.theme_color)
+  assert.deepEqual({ ...dark, theme_color: 0, background_color: 0 }, { ...light, theme_color: 0, background_color: 0 })
 })

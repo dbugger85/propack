@@ -20,6 +20,7 @@ const TEXT: Record<string, string> = {
   MAY_NOT_INVITE: 'Only the owner of this ProPack can invite friends',
   TOO_MANY_LINKS: 'You have 20 unused links. Stop them first, then make a new one',
   FRIEND_LINK_GONE: 'This link does not work any more. Each link works once, for 7 days. Ask for a new one',
+  KIND_NOT_SAVED: 'Could not save. This kind of trip may have been deleted on another phone',
   TOO_MANY_TRIPS: 'You have 300 trips. Delete some old ones first',
   NOT_FOUND: 'This is no longer available',
 }

@@ -33,9 +33,9 @@ export function AddItem({ label, placeholder = 'Add item', onAdd }: { label: str
         <label htmlFor={id} className="sr-only">{label}</label>
         <input
           id={id} value={text} maxLength={60} placeholder={placeholder} autoComplete="off" enterKeyHint="done" onChange={(e) => setText(e.target.value)}
-          className="min-h-12 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+          className="glass-field min-h-12 w-full min-w-0 rounded-full px-5 text-base outline-none focus:ring-2 focus:ring-brand/50"
         />
-        {text.trim() && <button type="submit" className="min-h-12 rounded-xl bg-brand px-4 font-semibold text-white">Add</button>}
+        {text.trim() && <button type="submit" className="glass-brand min-h-12 rounded-full px-5 font-semibold text-white">Add</button>}
       </div>
     </form>
   )

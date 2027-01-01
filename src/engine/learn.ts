@@ -26,6 +26,8 @@ const RELATED: Partial<Record<TripType, TripType[]>> = {
 /** One thing for one person on one past trip */
 export interface Past {
   type: TripType
+  /** Own kind, or the same as type */
+  kind: string
   outcome: Outcome
   rows: PastItem[]
 }
@@ -41,7 +43,7 @@ export function pastByPair(history: PastTrip[]): Map<string, Past[]> {
       const k = pairKey(i.key, i.personId)
       pairs.set(k, [...(pairs.get(k) ?? []), i])
     }
-    for (const [k, rows] of pairs) out.set(k, [...(out.get(k) ?? []), { type: t.type, outcome: outcome(rows)!, rows }])
+    for (const [k, rows] of pairs) out.set(k, [...(out.get(k) ?? []), { type: t.type, kind: t.kind ?? t.type, outcome: outcome(rows)!, rows }])
   }
   return out
 }
@@ -50,14 +52,14 @@ export interface Learned {
   /** null = nothing learned */
   place: Place | null
   reason: Reason
-  /** Dropped on the last two similar trips: «maybe» whatever the plain rules say */
+  /** Removed last time, or dropped on the last two similar trips: «maybe» whatever the plain rules say */
   forced: boolean
 }
-const good = (p: Past) => p.outcome === 'P' || p.outcome === 'M'
+export const good = (p: Past) => p.outcome === 'P' || p.outcome === 'M'
 
-export function learned(past: Past[], type: TripType): Learned {
+export function learned(past: Past[], type: TripType, kind: string = type): Learned {
   const none: Learned = { place: null, reason: { kind: 'rule' }, forced: false }
-  const same = past.filter((p) => p.type === type)
+  const same = past.filter((p) => p.kind === kind)
   const firstNot = (list: Past[], test: (p: Past) => boolean) => {
     const at = list.findIndex((p) => !test(p))
     return at < 0 ? list.length : at
@@ -66,6 +68,8 @@ export function learned(past: Past[], type: TripType): Learned {
   const seq = same.filter((p) => p.outcome !== 'I')
   const drops = firstNot(seq, (p) => p.outcome === 'D')
   if (drops >= 2) return { place: 'maybe', reason: { kind: 'removedTwice' }, forced: true }
+  // Taken off the list once is enough. «Not used» after the trip needs two: it was still worth bringing
+  if (drops === 1 && seq[0].rows.some((r) => r.state === 'removed')) return { place: 'maybe', reason: { kind: 'removed' }, forced: true }
 
   const rest = seq.slice(drops)
   const run = rest.slice(0, firstNot(rest, good))
@@ -75,7 +79,8 @@ export function learned(past: Past[], type: TripType): Learned {
   // Offered twice and never taken: stop nagging
   if (ignored >= 2) return none
   if (run.length === 1) return { place: 'before', reason: { kind: 'broughtOnce' }, forced: false }
-  const related = past.find((p) => good(p) && RELATED[type]?.includes(p.type))
+  // An own kind and what it started from are close too
+  const related = past.find((p) => good(p) && p.kind !== kind && (p.type === type || RELATED[type]?.includes(p.type)))
   if (related) return { place: 'before', reason: { kind: 'related', type: related.type }, forced: false }
   return none
 }
@@ -86,7 +91,7 @@ const broughtRow = (p: Past) => p.rows.filter((r) => r.state === 'list').sort((a
 /** How many to suggest. 0 = leave it out */
 export function learnedQty(past: Past[], trip: TripInput, item: StarterItem | undefined): { qty: number; ruleQty: number | null } {
   const brought = past.filter((p) => p.outcome === 'P')
-  const same = brought.filter((p) => p.type === trip.type)
+  const same = brought.filter((p) => p.kind === (trip.kind ?? trip.type))
   const newest = (same[0] ?? brought[0]) as Past | undefined
   const row = newest && broughtRow(newest)
   if (!item) return { qty: row?.qty ?? 1, ruleQty: null }

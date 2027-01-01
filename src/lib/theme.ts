@@ -27,8 +27,13 @@ function applyMode() {
   if (isDark) root.dataset.mode = 'dark'
   else delete root.dataset.mode
   // Both tags (light and dark, index.html) get the chosen colour, so the switch wins over the device's mode
-  const colour = isDark ? '#0d1214' : '#f1eee8'
+  const colour = isDark ? '#0d1214' : '#e8eff1'
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', colour))
+  // Android colours the strip at the bottom of the installed app from the manifest, which holds one fixed colour.
+  // Two manifests with the same id are the same app, so the phone can pick up the other colour
+  const manifest = document.querySelector('link[rel="manifest"]')
+  const file = isDark ? '/manifest-dark.webmanifest' : '/manifest.webmanifest'
+  if (manifest && manifest.getAttribute('href') !== file) manifest.setAttribute('href', file)
 }
 
 export function setMode(mode: Mode) {

@@ -12,6 +12,8 @@ import FriendPage from './pages/FriendPage'
 import HomePage from './pages/HomePage'
 import ImportPage from './pages/ImportPage'
 import JoinPage from './pages/JoinPage'
+import KindPage from './pages/KindPage'
+import KindsPage from './pages/KindsPage'
 import LoginPage from './pages/LoginPage'
 import NewTripPage from './pages/NewTripPage'
 import ReviewPage from './pages/ReviewPage'
@@ -40,6 +42,8 @@ export default function App() {
                 <Route path="/trip/:id/edit" element={family(<EditTripPage />)} />
                 <Route path="/trip/:id/review" element={family(<ReviewPage />)} />
                 <Route path="/import" element={family(<ImportPage />)} />
+                <Route path="/kinds" element={family(<KindsPage />)} />
+                <Route path="/kinds/:id" element={family(<KindPage />)} />
                 <Route path="/family" element={family(<FamilyPage />)} />
                 <Route path="/settings" element={family(<SettingsPage />)} />
                 <Route path="*" element={<Page><Notice>This page does not exist</Notice><Link to="/" className="text-brand underline">Go to your trips</Link></Page>} />

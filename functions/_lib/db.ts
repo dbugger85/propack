@@ -8,7 +8,7 @@ import { ApiError } from './http.ts'
 type DB = D1Database
 const ITEM_COLS =
   'id, person_id, packer_id, item_key, name, category, qty, rule_qty, packed, state, suggested, origin, reason, review'
-const TRIP_COLS = 't.id, t.name, t.trip_type, t.start_date, t.end_date, t.settings, t.people, t.imported, t.reviewed_at'
+const TRIP_COLS = 't.id, t.name, t.trip_type, t.kind, t.start_date, t.end_date, t.settings, t.people, t.imported, t.reviewed_at'
 
 const isUnique = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))
 type TripRow = Omit<Trip, 'settings' | 'people'> & { settings: string; people: string }
@@ -18,14 +18,14 @@ const toTrip = <T extends TripRow>(r: T) => ({ ...r, settings: JSON.parse(r.sett
 
 export async function household(db: DB, householdId: string): Promise<{ household: Household; people: Person[] }> {
   const [h, p] = await db.batch([
-    db.prepare('select id, name, prefs, invite_code, invite_expires_at from households where id = ?').bind(householdId),
+    db.prepare('select id, name, prefs, kinds, invite_code, invite_expires_at from households where id = ?').bind(householdId),
     db.prepare('select id, name, age_group, email, sort from people where household_id = ? order by sort, created_at').bind(householdId),
   ])
-  const row = h.results[0] as { id: string; name: string; prefs: string; invite_code: string | null; invite_expires_at: string | null }
+  const row = h.results[0] as { id: string; name: string; prefs: string; kinds: string; invite_code: string | null; invite_expires_at: string | null }
   const live = row.invite_code && row.invite_expires_at && row.invite_expires_at > new Date().toISOString()
   return {
     household: {
-      id: row.id, name: row.name, prefs: JSON.parse(row.prefs),
+      id: row.id, name: row.name, prefs: JSON.parse(row.prefs), kinds: JSON.parse(row.kinds),
       invite: live ? { code: row.invite_code!, expiresAt: row.invite_expires_at! } : null,
     },
     people: p.results as Person[],
@@ -84,6 +84,19 @@ export async function setPref(db: DB, householdId: string, key: string, pref: Sa
   const r = await db
     .prepare('update households set prefs = json_patch(prefs, ?1) where id = ?2 and (?3 or length(prefs) < 100000)')
     .bind(JSON.stringify({ [key]: pref }), householdId, pref === null ? 1 : 0)
+    .run()
+  return r.meta.changes > 0
+}
+
+/** Changes one kind of trip, in one statement like setPref. An own kind that is not there (another phone deleted it)
+ *  is made only when the change is a whole one. false = refused */
+export async function setKind(db: DB, householdId: string, id: string, set: object | null, whole: boolean): Promise<boolean> {
+  const r = await db
+    .prepare(
+      `update households set kinds = json_patch(kinds, ?1)
+       where id = ?2 and (?3 or (length(kinds) + length(?1) < 150000 and (?4 or json_type(kinds, ?5) is not null)))`,
+    )
+    .bind(JSON.stringify({ [id]: set }), householdId, set === null ? 1 : 0, whole ? 1 : 0, `$."${id}"`)
     .run()
   return r.meta.changes > 0
 }
@@ -240,7 +253,7 @@ export async function trips(db: DB, householdId: string): Promise<TripSummary[]>
 /** Finished trips and pasted lists, newest first, for learning. `before`: the day after today. Untouched
  *  «Maybe» items teach nothing and are left out, except those offered as «You brought this before» */
 export async function history(db: DB, householdId: string, before: string): Promise<HistoryTrip[]> {
-  const pick = `select id, trip_type, end_date, imported from trips
+  const pick = `select id, trip_type, kind, end_date, imported from trips
     where household_id = ?1 and (imported = 1 or end_date < ?2) order by end_date desc, id desc limit 60`
   const [t, i] = await db.batch([
     db.prepare(pick).bind(householdId, before),
@@ -331,10 +344,10 @@ export async function createTrip(db: DB, householdId: string, t: Trip, items: It
     await db.batch([
       db
         .prepare(
-          `insert into trips (id, household_id, name, trip_type, start_date, end_date, settings, people, imported, created_at)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `insert into trips (id, household_id, name, trip_type, kind, start_date, end_date, settings, people, imported, created_at)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(t.id, householdId, t.name, t.trip_type, t.start_date, t.end_date, JSON.stringify(t.settings), JSON.stringify(t.people), t.imported, now),
+        .bind(t.id, householdId, t.name, t.trip_type, t.kind ?? null, t.start_date, t.end_date, JSON.stringify(t.settings), JSON.stringify(t.people), t.imported, now),
       db
         .prepare(
           `insert into items (trip_id, created_at, ${ITEM_COLS})

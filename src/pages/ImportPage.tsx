@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chips } from '../components/Chips'
+import { KindChips } from '../components/KindChips'
 import { useConfirm } from '../components/Confirm'
 import { OfflineNote } from '../components/SyncLine'
 import { Button, Card, ErrorBox, Notice, Page, TextArea, TopBar } from '../components/ui'
 import { parsePastedList } from '../engine/parse'
 import { STARTER } from '../engine/starter'
-import type { TripType } from '../engine/types'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
 import { longDate, today } from '../lib/format'
 import { newId } from '../lib/id'
-import { options, TRIP_TYPE_LABEL } from '../lib/labels'
+import { findKind, tripFields } from '../lib/kinds'
 import { fromTyped } from '../lib/makeItems'
 import type { ItemRow, TripSummary } from '../lib/types'
 
@@ -19,10 +19,10 @@ const SHARED = 'shared'
 
 /** An old list from Notes or a message, so the app knows the family from the start */
 export default function ImportPage() {
-  const { people } = useAuth()
+  const { people, household } = useAuth()
   const ask = useConfirm()
   const [text, setText] = useState('')
-  const [type, setType] = useState<TripType | null>(null)
+  const [type, setType] = useState('')
   const [who, setWho] = useState(SHARED)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -43,7 +43,8 @@ export default function ImportPage() {
   const whoName = people.find((p) => p.id === who)?.name
 
   async function save() {
-    if (!type) return
+    const kind = type ? findKind(household, type) : null
+    if (!kind) return
     setBusy(true)
     setError('')
     const key = JSON.stringify([text, type, who])
@@ -61,7 +62,7 @@ export default function ImportPage() {
       const day = today()
       await api.createTrip(
         {
-          id: last.current.id, name: `${TRIP_TYPE_LABEL[type]}: ${whoName ?? 'Shared'}`, trip_type: type, start_date: day, end_date: day, imported: true,
+          id: last.current.id, name: `${kind.name.slice(0, 18)}: ${whoName ?? 'Shared'}`, ...tripFields(kind), start_date: day, end_date: day, imported: true,
           people: people.map((p) => p.id),
           settings: { climate: 'mild', flying: false, driving: false, swimming: false, laundry: false, abroad: false, destination: '' },
         },
@@ -98,7 +99,7 @@ export default function ImportPage() {
         </Card>
         <Card className="space-y-3">
           <h2 className="font-semibold">What kind of trip is it for?</h2>
-          <Chips label="Kind of trip" options={options(TRIP_TYPE_LABEL)} isOn={(v) => v === type} onTap={setType} />
+          <KindChips value={type} onChange={setType} />
           <h2 className="pt-1 font-semibold">Whose list is it?</h2>
           <Chips label="Whose list" options={[...people.map((p) => ({ value: p.id, label: p.name })), { value: SHARED, label: 'Shared' }]} isOn={(v) => v === who} onTap={setWho} />
         </Card>

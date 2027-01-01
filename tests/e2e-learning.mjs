@@ -42,11 +42,11 @@ await run('learning', async ({ page, context, shot, btn, radio, saved }) => {
   await page.getByText('Earlier').waitFor()
   assert.equal(await page.getByText('How did it go?').count(), 0)
 
-  // Second: the ukulele is offered, the missed thing is on the list, the goggles are still there
+  // Second: the ukulele is offered, the missed thing is on the list, the goggles are under «Maybe» for Adult A only
   await newTrip('Ski', addDays(today(), -10))
   assert.equal(await box('Hot chocolate').count(), 1)
   assert.equal(await box('Ukulele').count(), 0)
-  assert.equal(await box('Ski goggles').count(), 4)
+  assert.equal(await box('Ski goggles').count(), 3)
   await page.getByText('You brought this on an earlier ski trip').waitFor()
   await page.getByText(/^You brought this before \(/).scrollIntoViewIfNeeded()
   await shot('21-before')
@@ -55,10 +55,10 @@ await run('learning', async ({ page, context, shot, btn, radio, saved }) => {
   await removeFirst('Ski goggles')
   await saved()
 
-  // Third: ukulele on the list with its reason, goggles moved to «Maybe» for Adult A only
+  // Third: ukulele on the list with its reason, goggles under «Maybe» for both who removed them
   await newTrip('Ski')
   assert.equal(await box('Ukulele').count(), 1)
-  assert.equal(await box('Ski goggles').count(), 3)
+  assert.equal(await box('Ski goggles').count(), 2)
   await btn('Change Ukulele').click()
   await page.getByText('You brought this on your last 2 ski trips').waitFor()
   await btn('Always bring').click()

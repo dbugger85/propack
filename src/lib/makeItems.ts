@@ -7,12 +7,12 @@ import { newId } from './id.ts'
 import type { ItemRow, Person, TripSettings } from './types.ts'
 
 export function tripInput(
-  t: { trip_type: TripType; start_date: string; end_date: string; settings: TripSettings },
+  t: { trip_type: TripType; kind?: string | null; start_date: string; end_date: string; settings: TripSettings },
   coming: Person[],
 ): TripInput {
   const { climate, flying, driving, swimming, laundry, abroad } = t.settings
   return {
-    type: t.trip_type, nights: nightsBetween(t.start_date, t.end_date), climate, flying, driving, swimming, laundry, abroad,
+    type: t.trip_type, kind: t.kind, nights: nightsBetween(t.start_date, t.end_date), climate, flying, driving, swimming, laundry, abroad,
     people: coming.map((p) => ({ id: p.id, ageGroup: p.age_group })),
   }
 }

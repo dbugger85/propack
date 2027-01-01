@@ -407,6 +407,8 @@ missed  = one of those `plus` entries is an M
 1. pref 'never'                    → leave out
 2. pref 'always'                   → list, reason always
 3. drops ≥ 2                       → maybe, reason removedTwice
+   drops = 1 and taken off the list → maybe, reason removed (owner's choice 2027-01-01; «not used» still needs 2)
+   (neither when the starter rules do not have it and it was never brought: typed by mistake)
 4. learned level:
      missed                        → list,   reason missed
      plus ≥ 2                      → list,   reason brought(times: plus)
@@ -429,7 +431,8 @@ How the rows of `plan.md`'s table come out:
 |---|---|
 | Added yourself | `P` once → place `before` |
 | Added on 2 similar trips | Taking it from «You brought this before» on the second trip is the second `P` → `list` |
-| Removed or «not used» once | `drops = 1`, looks past it → stays |
+| Removed once | `maybe` the next time |
+| «Not used» once | `drops = 1`, looks past it → stays |
 | Removed or «not used» on 2 | `drops = 2` → `maybe` |
 | «Missed it» | `M` → `list` until it is dropped twice in a row |
 | Always / never | Rules 1 and 2 |

@@ -4,6 +4,7 @@ import { AddItem } from '../components/AddItem'
 import { CheckRow, PackedProgress } from '../components/CheckRow'
 import { Chips } from '../components/Chips'
 import { useConfirm } from '../components/Confirm'
+import { SaveKindSheet } from '../components/SaveKindSheet'
 import { NoInternet } from '../components/Guards'
 import { ItemSheet } from '../components/ItemSheet'
 import { PackerChips } from '../components/PackerChips'
@@ -19,6 +20,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
 import { dateRange, today } from '../lib/format'
+import { kindOf } from '../lib/kinds'
 import { CATEGORY_LABEL } from '../lib/labels'
 import { fromTyped } from '../lib/makeItems'
 import type { ItemRow } from '../lib/types'
@@ -40,6 +42,7 @@ function TripView({ id }: { id: string }) {
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState('')
   const [menu, setMenu] = useState(false)
+  const [saveKind, setSaveKind] = useState(false)
   /** The section whose «Who packs?» is open */
   const [packFor, setPackFor] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -83,7 +86,8 @@ function TripView({ id }: { id: string }) {
   const packed = sections.find((s) => (s.id ?? SHARED) === packFor)
   // The name of who packs, unless it is the person it is for
   const packerName = (i: ItemRow) => (i.packer_id && i.packer_id !== i.person_id ? people.find((p) => p.id === i.packer_id)?.name : undefined)
-  const why = (i: ItemRow) => reasonText(parseReason(i.reason), trip.trip_type)
+  const kind = kindOf(household, trip)
+  const why = (i: ItemRow) => reasonText(parseReason(i.reason), trip.trip_type, kind.named ? kind.name : undefined)
   const before = items.filter((i) => i.state === 'maybe' && i.suggested === 'before' && visible(i))
   const maybe = items.filter((i) => i.state === 'maybe' && i.suggested !== 'before' && i.origin !== 'review' && visible(i))
   const removed = items.filter((i) => i.state === 'removed' && visible(i))
@@ -164,7 +168,7 @@ function TripView({ id }: { id: string }) {
           return (
             <Card key={s.id ?? SHARED} className="space-y-3">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="font-display text-2xl uppercase tracking-wide break-words">{s.name}</h2>
+                <h2 className="text-2xl font-bold tracking-tight break-words">{s.name}</h2>
                 <span className="shrink-0 text-sm text-muted tabular-nums">{mine.filter((i) => i.packed).length} of {mine.length}</span>
               </div>
               {onTrip.length > 1 && filter !== MINE && mine.some((i) => !i.packed) && (
@@ -174,7 +178,7 @@ function TripView({ id }: { id: string }) {
               )}
               {CATEGORIES.filter((c) => mine.some((i) => i.category === c)).map((c) => (
                 <div key={c}>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{CATEGORY_LABEL[c]}</h3>
+                  <h3 className="text-sm font-semibold text-muted">{CATEGORY_LABEL[c]}</h3>
                   {mine.filter((i) => i.category === c).map((i) => (
                     <CheckRow
                       key={i.id} checked={!!i.packed} onToggle={() => patchItem(i.id, { packed: i.packed ? 0 : 1 })}
@@ -220,16 +224,23 @@ function TripView({ id }: { id: string }) {
           <div className="grid gap-2">
             <Button variant="secondary" onClick={() => void go(`/trip/${id}/edit`)}>Edit trip</Button>
             {trip.start_date <= today() && <Button variant="secondary" onClick={() => void go(`/trip/${id}/review`)}>After the trip</Button>}
+            <Button variant="secondary" onClick={() => { setMenu(false); setSaveKind(true) }}>Save as a kind of trip</Button>
             <Button variant="danger" onClick={() => void deleteTrip()}>Delete trip</Button>
           </div>
         </Sheet>
       )}
+      {saveKind && (
+        <SaveKindSheet
+          from={kind} items={items} coming={onTrip.map((p) => p.id)} onClose={() => setSaveKind(false)}
+          onSaved={(name) => { setSaveKind(false); setToast({ text: `${name} is now a kind of trip` }) }}
+        />
+      )}
       {toast && (
         <div role="status" className="fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="flex min-h-12 max-w-full items-center gap-3 rounded-2xl bg-ink px-4 text-cream shadow-card">
+          <div className="flex min-h-12 max-w-full items-center gap-3 glass-float rounded-full px-5 text-ink">
             <span className="truncate">{toast.text}</span>
             {toast.undo && (
-              <button type="button" className="min-h-12 px-2 font-bold underline" onClick={() => { toast.undo!(); setToast(null) }}>Undo</button>
+              <button type="button" className="min-h-12 px-2 font-bold text-brand" onClick={() => { toast.undo!(); setToast(null) }}>Undo</button>
             )}
           </div>
         </div>
@@ -256,7 +267,7 @@ function Fold({ title, rows, button, startOpen = false, why, nameOf, onTap }: {
   return (
     <Card>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-11 w-full items-center justify-between text-left">
-        <h2 className="font-display text-xl uppercase tracking-wide">{title} ({rows.length})</h2>
+        <h2 className="text-xl font-bold tracking-tight">{title} ({rows.length})</h2>
         <span className="text-sm font-semibold text-brand">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && groups.map((g) => (

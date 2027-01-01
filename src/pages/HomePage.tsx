@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { PackedProgress } from '../components/CheckRow'
 import { InstallCard } from '../components/InstallCard'
@@ -8,7 +8,7 @@ import { Brand, Button, Card, Loading, Notice, Page } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { addDays, dateRange, today } from '../lib/format'
-import { TRIP_TYPE_LABEL } from '../lib/labels'
+import { kindOf } from '../lib/kinds'
 import { savedFor } from '../lib/saved'
 import type { TripSummary } from '../lib/types'
 import { useSync, useSyncState } from '../sync/SyncProvider'
@@ -17,14 +17,17 @@ export default function HomePage() {
   const go = useNavigate()
   const { email } = useAuth()
   const sync = useSync()
-  useSyncState() // unsent ticks are counted in below
+  const unsent = useSyncState().queue.length > 0 // unsent ticks are counted in below
   const [trips, setTrips] = useState(() => savedFor(email).read<TripSummary[]>('trips'))
   /** From last time; the new one is on its way */
   const [old, setOld] = useState(true)
   const [failed, setFailed] = useState(false)
+  const asked = useRef(0)
   const load = useCallback(async () => {
+    const n = ++asked.current
     try {
       const { trips } = await api.trips()
+      if (n !== asked.current) return // a newer answer is on its way
       setTrips(trips)
       setOld(false)
       setFailed(false)
@@ -33,7 +36,7 @@ export default function HomePage() {
     } catch {
       setFailed(true)
     }
-  }, [email, sync])
+  }, [sync])
   useEffect(() => {
     void load()
     const onShow = () => { if (document.visibilityState === 'visible') void load() }
@@ -45,6 +48,12 @@ export default function HomePage() {
     }
   }, [load])
 
+  // The last ticks have just been sent: the list we have is from before them
+  const wasUnsent = useRef(unsent)
+  useEffect(() => {
+    if (wasUnsent.current && !unsent) void load()
+    wasUnsent.current = unsent
+  }, [unsent, load])
   useEffect(() => {
     if (!failed) return
     const t = setInterval(() => void load(), 15_000)
@@ -59,10 +68,10 @@ export default function HomePage() {
   const ask = earlier.find((t) => !t.reviewed_at && t.packed > 0 && t.end_date >= addDays(now, -60))
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-line/70 bg-cream/90">
+      <header className="glass-bar sticky top-0 z-10">
         <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
           <Brand />
-          <nav className="-mr-2 flex items-center text-sm font-semibold text-brand">
+          <nav className="glass-control -mr-1 flex items-center rounded-full pl-2 text-sm font-semibold text-brand">
             <Link to="/family" className="flex min-h-11 items-center px-2">Family</Link>
             <Link to="/settings" className="flex min-h-11 items-center px-2">Settings</Link>
             <ThemeButton />
@@ -92,15 +101,16 @@ export default function HomePage() {
   )
 }
 function TripList({ title, trips }: { title: string; trips: TripSummary[] }) {
+  const { household } = useAuth()
   return (
     <section className="space-y-3">
-      <h2 className="pt-2 font-display text-xl uppercase tracking-wide">{title}</h2>
+      <h2 className="pt-2 text-xl font-bold tracking-tight">{title}</h2>
       {trips.map((t) => (
         <Link key={t.id} to={`/trip/${t.id}`} className="block">
           <Card className="space-y-3">
             <div>
               <h3 className="text-lg font-bold break-words">{t.name}</h3>
-              <p className="text-sm text-muted">{dateRange(t.start_date, t.end_date)} · {TRIP_TYPE_LABEL[t.trip_type]}</p>
+              <p className="text-sm text-muted">{dateRange(t.start_date, t.end_date)} · {kindOf(household, t).name}</p>
             </div>
             <PackedProgress done={t.packed} total={t.total} />
           </Card>

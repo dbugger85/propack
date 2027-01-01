@@ -1,6 +1,6 @@
 // Talks to the server part (functions/). Every failure becomes an ApiError with a short code
-import type { Category } from '../engine/types.ts'
-import type { HistoryTrip, InvitePreview, Me, Op, OpsResult, Person, Trip, TripData, TripSummary, ItemRow } from './types.ts'
+import type { Category, TripType } from '../engine/types.ts'
+import type { HistoryTrip, InvitePreview, Me, Op, OpsResult, Person, SavedKindItem, Trip, TripData, TripSummary, ItemRow } from './types.ts'
 
 export class ApiError extends Error {
   /** 0 = no answer (offline) */
@@ -36,6 +36,14 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 }
 
 type Saved = { ok: true }
+/** The parts of a kind of trip to change */
+export interface KindChange {
+  name?: string | null
+  base?: TripType
+  hidden?: true | null
+  removed?: true | null
+  items?: Record<string, SavedKindItem | null>
+}
 export const api = {
   /** invite: the code of a family link, which lets a new person log in */
   loginStart: (email: string, invite?: string) => call<{ request: string; devCode?: string }>('POST', '/login/start', { email, invite }),
@@ -59,6 +67,8 @@ export const api = {
   join: (code: string, who: { personId: string } | { name: string }) => call<Me>('POST', `/invite/${encodeURIComponent(code)}/join`, who),
   setPref: (v: { key: string; personId: string | null; pref: 'always' | 'never' | null; name: string; category: Category }) =>
     call<Saved>('POST', '/prefs', v),
+  /** set: only what changes; null inside takes a change away. null = delete the kind, or all changes to a built-in one */
+  setKind: (id: string, set: KindChange | null) => call<Saved>('POST', '/kinds', { id, set }),
   history: () => call<{ trips: HistoryTrip[] }>('GET', '/history'),
   trips: () => call<{ trips: TripSummary[] }>('GET', '/trips'),
   createTrip: (trip: Omit<Trip, 'imported' | 'reviewed_at'> & { imported?: boolean }, items: ItemRow[]) => call<{ id: string }>('POST', '/trips', { trip, items }),

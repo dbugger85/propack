@@ -91,14 +91,14 @@ export default function ReviewPage() {
           if (!mine.length) return null
           return (
             <Card key={s.id ?? SHARED} className="space-y-3">
-              <h3 className="font-display text-2xl uppercase tracking-wide break-words">{s.name}</h3>
+              <h3 className="text-2xl font-bold tracking-tight break-words">{s.name}</h3>
               <div className="flex flex-wrap gap-2">
                 {mine.map((i) => {
                   const off = i.review === 'not_used'
                   return (
                     <button
                       key={i.id} type="button" aria-pressed={off} onClick={() => patchItem(i.id, { review: off ? null : 'not_used' })}
-                      className={`min-h-11 max-w-full rounded-full px-4 text-sm font-semibold break-words ${off ? 'bg-amber-100 text-amber-900 line-through' : 'bg-white ring-1 ring-line'}`}
+                      className={`min-h-11 max-w-full rounded-full px-4 text-sm font-semibold break-words ${off ? 'bg-amber-100 text-amber-900 line-through' : 'glass-control'}`}
                     >
                       {i.name}
                     </button>

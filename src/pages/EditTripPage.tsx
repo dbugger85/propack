@@ -9,6 +9,7 @@ import { Button, Card, ErrorBox, Field, Input, Loading, Notice, Page, TopBar } f
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
+import { kindOf } from '../lib/kinds'
 import { suggestFor } from '../lib/learning'
 import { fromSuggestion, tripInput } from '../lib/makeItems'
 import type { ItemRow, Trip } from '../lib/types'
@@ -57,7 +58,7 @@ function Form({ trip, items, back, onSaved }: { trip: Trip; items: ItemRow[]; ba
       const next = { name: name.trim(), start_date: start, end_date: end, settings, people: people.filter((p) => who.includes(p.id)).map((p) => p.id) }
       // New people get their items first. Trying again after a lost connection sends the same rows with the
       // same ids, which is harmless, so nobody gets double
-      const input = tripInput({ trip_type: trip.trip_type, ...next }, people.filter((p) => who.includes(p.id)))
+      const input = tripInput({ trip_type: trip.trip_type, kind: kindOf(household, trip).own ? trip.kind : null, ...next }, people.filter((p) => who.includes(p.id)))
       for (const p of who.filter((p) => !was.includes(p) && !items.some((i) => i.person_id === p))) {
         made.current[p] ??= suggestFor(input, (await api.history()).trips, household!, trip.id).filter((s) => s.personId === p).map(fromSuggestion)
         await sendItems(trip.id, made.current[p])

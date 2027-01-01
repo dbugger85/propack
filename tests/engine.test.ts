@@ -90,8 +90,20 @@ test('7: offered twice and never taken → not offered any more', () => {
   assert.equal(find(trips(['ski', warm], ['ski', { ...warm, ...ignored }], ['ski', { ...warm, ...ignored }]), warm.key, 'A'), undefined)
   assert.deepEqual(brief(find(trips(['ski', warm], ['ski', { ...warm, ...ignored }]), warm.key, 'A')), ['before', 'broughtOnce'])
 })
-test('8–10: removed once stays, twice → maybe, taken back → list', () => {
-  const off = { ...helmet, ...gone }
+test('removed once → maybe the next time, until it is brought again', () => {
+  const r = { ...helmet, ...gone }
+  assert.deepEqual(brief(find(trips(['ski', r]), 'ski-helmet', 'C')), ['maybe', 'removed'])
+  assert.deepEqual(brief(find(trips(['ski', r]), 'ski-helmet', 'D')), ['list', 'rule'])
+  assert.deepEqual(brief(find(trips(['ski', r], ['ski', { ...helmet, ...ignored }]), 'ski-helmet', 'C')), ['maybe', 'removed'])
+  assert.deepEqual(brief(find(trips(['ski', r], ['ski', helmet]), 'ski-helmet', 'C')), ['list', 'rule'])
+  // Also after having brought it many times
+  assert.deepEqual(brief(find(trips(['ski', warm], ['ski', warm], ['ski', { ...warm, ...gone }]), warm.key, 'A')), ['maybe', 'removed'])
+  // Typed by mistake and removed: gone
+  assert.equal(find(trips(['ski', { ...warm, ...gone }]), warm.key, 'A'), undefined)
+  assert.equal(find(trips(['ski', { ...warm, ...gone }], ['ski', { ...warm, ...gone }]), warm.key, 'A'), undefined)
+})
+test('8–10: not used once stays, twice → maybe, taken back → list', () => {
+  const off: Row = { ...helmet, review: 'not_used' }
   assert.deepEqual(brief(find(trips(['ski', off]), 'ski-helmet', 'C')), ['list', 'rule'])
   const twice: [TripType, ...Row[]][] = [['ski', off], ['ski', off]]
   assert.deepEqual(brief(find(trips(...twice), 'ski-helmet', 'C')), ['maybe', 'removedTwice'])
@@ -102,9 +114,9 @@ test('«not used» counts like removed', () => {
   const off = { ...helmet, review: 'not_used' as const }
   assert.deepEqual(brief(find(trips(['ski', off], ['ski', { ...helmet, ...gone }]), 'ski-helmet', 'C')), ['maybe', 'removedTwice'])
 })
-test('11–12: missed → list, until removed twice', () => {
+test('11–12: missed → list, until not used twice', () => {
   const m: Row = { key: 'c:lip balm', review: 'missed' }
-  const off: Row = { key: 'c:lip balm', ...gone }
+  const off: Row = { key: 'c:lip balm', review: 'not_used' }
   assert.deepEqual(brief(find(trips(['ski', m]), 'c:lip balm', null)), ['list', 'missed'])
   assert.deepEqual(brief(find(trips(['ski', m], ['ski', off]), 'c:lip balm', null)), ['list', 'missed'])
   assert.deepEqual(brief(find(trips(['ski', m], ['ski', off], ['ski', off]), 'c:lip balm', null)), ['maybe', 'removedTwice'])

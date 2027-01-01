@@ -88,6 +88,20 @@ const otherFamily = {
     await expectError(call(B, 'POST', '/prefs', { ...p, personId: A.people[2] }), 400)
     await ok(B, 'POST', '/prefs', { ...p, personId: null })
   },
+  'POST /kinds': async () => {
+    const mine = { pref: 'always', name: 'Sledge', category: 'gear' }
+    const kindId = uid()
+    await ok(A, 'POST', '/kinds', { id: kindId, set: { name: 'Hut', base: 'cabin', items: { 'c:sledge|': mine } } })
+    const before = (await ok(A, 'GET', '/me')).household.kinds
+    assert.deepEqual(before, { [kindId]: { name: 'Hut', base: 'cabin', items: { 'c:sledge|': mine } } })
+    // B cannot change or delete it, or point at A's people
+    await expectError(call(B, 'POST', '/kinds', { id: kindId, set: { name: 'Mine now' } }), 409, 'KIND_NOT_SAVED')
+    await ok(B, 'POST', '/kinds', { id: kindId, set: null })
+    await expectError(call(B, 'POST', '/kinds', { id: 'ski', set: { items: { [`socks|${A.people[2]}`]: mine } } }), 400)
+    assert.deepEqual((await ok(A, 'GET', '/me')).household.kinds, before)
+    assert.deepEqual((await ok(B, 'GET', '/me')).household.kinds, {})
+    await ok(A, 'POST', '/kinds', { id: kindId, set: null })
+  },
   'GET /history': async () => {
     await makeTrip(A, [item({ packed: 1 })], { start_date: '2026-02-01', end_date: '2026-02-03' }).then((t) => ok(B, 'GET', '/history').then(async (r) => {
       assert.deepEqual(r.trips, [])
@@ -374,6 +388,41 @@ test('family link: someone taken out cannot come back with it', async () => {
   await ok(c, 'POST', '/invite')
   await expectError(call(c, 'DELETE', `/members/${c.me}`), 409, 'LAST_MEMBER')
   assert.ok((await ok(c, 'GET', '/me')).household.invite)
+})
+
+test('kinds of trips: make, change, hide, reset, delete, and trips of an own kind', async () => {
+  const c = await makeFamily('kinds')
+  const kinds = async () => (await ok(c, 'GET', '/me')).household.kinds
+  const save = (id, set) => call(c, 'POST', '/kinds', { id, set })
+  const sledge = { pref: 'always', name: 'Sledge', category: 'gear', qty: 2 }
+  const id = uid()
+  await expectError(save(id, { name: 'Half' }), 409, 'KIND_NOT_SAVED') // an own kind needs a name and a start
+  assert.equal((await save(id, { name: 'Hut', base: 'cabin' })).status, 200)
+  // Two phones at once: both things are kept
+  await Promise.all([save(id, { items: { 'c:sledge|*': sledge } }), save(id, { items: { [`socks|${c.me}`]: { pref: 'never', name: 'Socks', category: 'clothes' } } })])
+  assert.deepEqual((await kinds())[id].items, { 'c:sledge|*': sledge, [`socks|${c.me}`]: { pref: 'never', name: 'Socks', category: 'clothes' } })
+  // A new answer without a number drops the old number; null takes an answer away
+  await save(id, { items: { 'c:sledge|*': { ...sledge, qty: undefined }, [`socks|${c.me}`]: null } })
+  assert.deepEqual((await kinds())[id].items, { 'c:sledge|*': { pref: 'always', name: 'Sledge', category: 'gear' } })
+  await save('ski', { name: 'Alpine', hidden: true })
+  assert.deepEqual((await kinds()).ski, { name: 'Alpine', hidden: true })
+  await save('ski', { hidden: null, name: null })
+  assert.deepEqual((await kinds()).ski, {})
+  for (const [k, set] of [['ski', { base: 'city' }], [id, { removed: true }], ['ski', { removed: 1 }], ['x', { name: 'X', base: 'ski' }], ['__proto__', { name: 'X' }], [id, {}], [id, { name: null }], [id, { name: '' }], [id, { base: 'moon' }],
+    [id, { items: { socks: sledge } }], [id, { items: { '|': sledge } }], [id, { items: { [`socks|${uid()}`]: sledge } }], [id, { items: { 'socks|*': { ...sledge, qty: 0 } } }], [id, { items: [] }], [id, 5]])
+    await expectError(save(k, set), 400)
+  const big = Object.fromEntries(Array.from({ length: 499 }, (_, i) => [`c:${'x'.repeat(60)}${i}|*`, { ...sledge, name: 'y'.repeat(60) }]))
+  const r = []
+  for (let i = 0; i < 4; i++) r.push((await save(uid(), { name: 'Big', base: 'ski', items: big })).status)
+  assert.ok(r.includes(409), String(r)) // there is a limit
+  const t = trip(c, { trip_type: 'cabin', kind: id, start_date: '2026-02-01', end_date: '2026-02-03' })
+  await ok(c, 'POST', '/trips', { trip: t, items: [item({ packed: 1 })] })
+  assert.equal((await ok(c, 'GET', `/trips/${t.id}`)).trip.kind, id)
+  assert.equal((await ok(c, 'GET', '/history')).trips[0].kind, id)
+  await expectError(call(c, 'POST', '/trips', { trip: trip(c, { kind: 'ski' }), items: [] }), 400)
+  await ok(c, 'POST', '/kinds', { id, set: null })
+  assert.equal((await kinds())[id], undefined)
+  assert.equal((await save(id, { items: { 'socks|*': sledge } })).status, 409) // a late change from another phone does not bring it back
 })
 
 test('always and never: set, change, take away, also with odd characters', async () => {

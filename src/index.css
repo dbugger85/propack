@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
-/* Same family as ProDugnad and Trafikkvakt: warm off-white page, still colour glow, white cards.
-   Brand colour is deep teal: change it here */
+/* Glass, like an iPhone: a cool page with still light behind it, see-through cards, and real blur on what
+   floats (top bar, panels, messages). Cards have no blur: long lists must scroll smoothly on old phones.
+   Brand colour is deep teal: change it here. The page colour is also in index.html, theme.ts and the manifest */
 
 @font-face {
   font-family: Inter;
@@ -20,13 +21,70 @@
   --color-brand: #0f4c5c;
   --color-brand-dark: #1b6478;
   --color-brand-soft: #dfecef;
-  --color-cream: #f1eee8;
-  --color-line: #dedad2;
+  --color-cream: #e8eff1;
+  --color-line: #d3dcdf;
   --color-ink: #121a26;
-  --color-muted: #5d6472;
+  --color-muted: #525c69;
   --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Barlow Condensed", system-ui, sans-serif;
-  --shadow-card: 0 1px 1px rgb(20 24 33 / 0.04), 0 10px 30px rgb(20 24 33 / 0.07);
+  --shadow-card: 0 1px 1px rgb(15 50 62 / 0.04), 0 12px 32px rgb(15 50 62 / 0.09);
+}
+
+:root {
+  --glass: rgb(255 255 255 / 0.6);
+  --glass-float: rgb(246 250 251 / 0.74);
+  --glass-control: rgb(255 255 255 / 0.66);
+  --glass-field: rgb(70 105 118 / 0.1);
+  --glass-edge: rgb(255 255 255 / 0.95);
+  --glass-rim: rgb(255 255 255 / 0.55);
+  --glass-hair: rgb(15 60 75 / 0.09);
+  --glass-solid: #f7fafb;
+}
+
+/* The light catches the top edge, and a thin rim keeps the shape on any background */
+@utility glass {
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), 0 0 0 1px var(--glass-hair), var(--shadow-card);
+}
+@utility glass-control {
+  background: var(--glass-control);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), 0 0 0 1px var(--glass-hair), 0 2px 8px rgb(15 50 62 / 0.06);
+}
+@utility glass-float {
+  background: var(--glass-solid);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), 0 0 0 1px var(--glass-hair), 0 18px 50px rgb(10 35 45 / 0.22);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background: var(--glass-float);
+    -webkit-backdrop-filter: blur(28px) saturate(1.7);
+    backdrop-filter: blur(28px) saturate(1.7);
+  }
+}
+@utility glass-field {
+  background: var(--glass-field);
+}
+/* A tinted glass button: the brand colour with the same light on its top edge */
+@utility glass-brand {
+  background: linear-gradient(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%), var(--color-brand);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 6px 18px rgb(15 76 92 / 0.28);
+}
+/* Top bar: what scrolls under it blurs, and the blur fades out instead of ending in a line.
+   On ::before, because a blur on the bar itself would trap anything fixed inside it */
+@utility glass-bar {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -14px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(color-mix(in srgb, var(--color-cream) 64%, transparent) 55%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    backdrop-filter: blur(16px) saturate(1.5);
+    -webkit-mask-image: linear-gradient(black 68%, transparent);
+    mask-image: linear-gradient(black 68%, transparent);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--glass-solid); --glass-float: var(--glass-solid); --glass-control: var(--glass-solid); }
 }
 
 html {
@@ -53,9 +111,10 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(55% 40% at 15% 8%, rgb(42 157 170 / 0.2), transparent 72%),
-    radial-gradient(50% 38% at 92% 20%, rgb(244 180 110 / 0.26), transparent 72%),
-    radial-gradient(55% 40% at 85% 88%, rgb(42 157 170 / 0.14), transparent 72%);
+    radial-gradient(75% 42% at 5% 4%, rgb(38 166 180 / 0.42), transparent 74%),
+    radial-gradient(65% 36% at 100% 24%, rgb(255 176 92 / 0.42), transparent 74%),
+    radial-gradient(70% 38% at 0% 62%, rgb(96 150 235 / 0.28), transparent 74%),
+    radial-gradient(75% 40% at 100% 98%, rgb(38 166 180 / 0.38), transparent 74%);
 }
 
 /* Dark mode: the same tokens turned around. Cards (white) become dark grey, the page near-black,
@@ -63,11 +122,19 @@ body::before {
    the dark card colour here) */
 html[data-mode="dark"] {
   color-scheme: dark;
+  --glass: rgb(255 255 255 / 0.07);
+  --glass-float: rgb(26 36 40 / 0.72);
+  --glass-control: rgb(255 255 255 / 0.1);
+  --glass-field: rgb(255 255 255 / 0.09);
+  --glass-edge: rgb(255 255 255 / 0.2);
+  --glass-rim: rgb(255 255 255 / 0.05);
+  --glass-hair: rgb(255 255 255 / 0.05);
+  --glass-solid: #1b2428;
   --color-white: #182023;
   --color-cream: #0d1214;
   --color-line: #2b363a;
   --color-ink: #eceef1;
-  --color-muted: #9ba1aa;
+  --color-muted: #a6aeb7;
   --color-brand: #bfe3ea;
   --color-brand-dark: #ffffff;
   --color-brand-soft: #20323a;
@@ -75,8 +142,10 @@ html[data-mode="dark"] {
 }
 html[data-mode="dark"] body::before {
   background:
-    radial-gradient(55% 40% at 15% 8%, rgb(42 157 170 / 0.12), transparent 72%),
-    radial-gradient(55% 40% at 85% 88%, rgb(42 157 170 / 0.08), transparent 72%);
+    radial-gradient(75% 42% at 5% 4%, rgb(38 166 180 / 0.3), transparent 74%),
+    radial-gradient(65% 36% at 100% 24%, rgb(214 122 50 / 0.16), transparent 74%),
+    radial-gradient(70% 38% at 0% 62%, rgb(70 110 210 / 0.2), transparent 74%),
+    radial-gradient(75% 40% at 100% 98%, rgb(38 166 180 / 0.22), transparent 74%);
 }
 html[data-mode="dark"] .bg-ink\/40 {
   background: rgb(0 0 0 / 0.6);

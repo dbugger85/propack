@@ -1,17 +1,16 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { Chips } from '../components/Chips'
+import { Link, useNavigate } from 'react-router'
+import { KindChips } from '../components/KindChips'
 import { OfflineNote } from '../components/SyncLine'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
 import { Button, Card, ErrorBox, Field, Input, Page, TopBar } from '../components/ui'
 import { PlaceField, PlaceWeather, useForecast } from '../components/Weather'
-import type { TripType } from '../engine/types'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
 import { addDays, shortDate, today } from '../lib/format'
 import { newId } from '../lib/id'
-import { options, TRIP_TYPE_LABEL } from '../lib/labels'
+import { findKind, tripFields, type Kind } from '../lib/kinds'
 import { suggestFor } from '../lib/learning'
 import { fromSuggestion, tripInput } from '../lib/makeItems'
 import type { ItemRow, TripSettings } from '../lib/types'
@@ -22,16 +21,18 @@ const nextFriday = () => {
   const t = today()
   return addDays(t, (5 - new Date(`${t}T00:00:00Z`).getUTCDay() + 7) % 7 || 7)
 }
-function autoName(type: TripType | null, start: string) {
-  if (!type || !start) return ''
-  return `${type === 'family' ? 'Visiting family' : type === 'tournament' ? 'Tournament' : `${TRIP_TYPE_LABEL[type]} trip`}, ${shortDate(start)}`
+function autoName(kind: Kind | null, start: string) {
+  if (!kind || !start) return ''
+  return `${kind.named || kind.id === 'family' || kind.id === 'tournament' ? kind.name : `${kind.name} trip`}, ${shortDate(start)}`
 }
 
 export default function NewTripPage() {
   const go = useNavigate()
   const sync = useSync()
   const { people, household } = useAuth()
-  const [type, setType] = useState<TripType | null>(null)
+  const [kindId, setKindId] = useState('')
+  const kind = kindId ? findKind(household, kindId) : null
+  const type = kind?.base ?? null
   const [start, setStart] = useState(nextFriday)
   const [end, setEnd] = useState(() => addDays(nextFriday(), 2))
   const [who, setWho] = useState(() => people.map((p) => p.id))
@@ -48,15 +49,15 @@ export default function NewTripPage() {
   // The same choices sent again (bad connection) keep the same ids, so a trip is never made twice
   const last = useRef<{ key: string; trip: Parameters<typeof api.createTrip>[0]; items: ItemRow[] } | null>(null)
 
-  const name = ownName ?? autoName(type, start)
+  const name = ownName ?? autoName(kind, start)
   const coming = people.filter((p) => who.includes(p.id))
   const ready = type && start && end && end >= start && coming.length > 0 && name.trim()
 
   async function make() {
-    if (!type || !household) return
+    if (!kind || !household) return
     setBusy(true)
     setError('')
-    const t = { name: name.trim(), trip_type: type, start_date: start, end_date: end, settings, people: coming.map((p) => p.id) }
+    const t = { name: name.trim(), ...tripFields(kind), start_date: start, end_date: end, settings, people: coming.map((p) => p.id) }
     const key = JSON.stringify(t)
     try {
       if (last.current?.key !== key) {
@@ -78,10 +79,8 @@ export default function NewTripPage() {
         <OfflineNote />
         <Card className="space-y-3">
           <h2 className="font-semibold">What kind of trip?</h2>
-          <Chips
-            big label="Kind of trip" options={options(TRIP_TYPE_LABEL)} isOn={(v) => v === type}
-            onTap={setType}
-          />
+          <KindChips big value={kindId} onChange={setKindId} />
+          <Link to="/kinds" state={{ back: '/new' }} className="inline-flex min-h-11 items-center font-semibold text-brand">Make or edit kinds of trips</Link>
         </Card>
         <Card className="space-y-3">
           <h2 className="font-semibold">When?</h2>

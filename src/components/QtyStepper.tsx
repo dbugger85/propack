@@ -15,7 +15,7 @@ export function QtyStepper({
     <div className="flex items-center gap-1" aria-label={`Number of ${label}`}>
       <button
         type="button"
-        className="h-11 w-11 rounded-full bg-cream text-2xl font-bold text-ink disabled:opacity-40"
+        className="h-11 w-11 rounded-full glass-control text-2xl font-bold text-ink disabled:opacity-40"
         onClick={() => onChange(Math.max(min, value - 1))}
         disabled={value <= min}
         aria-label={`Fewer ${label}`}

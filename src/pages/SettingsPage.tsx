@@ -47,6 +47,11 @@ export default function SettingsPage() {
         <ErrorBox>{error}</ErrorBox>
         <InstallCard />
         <Card className="space-y-3">
+          <h2 className="font-semibold">Kinds of trips</h2>
+          <p className="text-sm text-muted">Make your own, and choose what to bring on each</p>
+          <Button variant="secondary" className="w-full" onClick={() => void go('/kinds', { state: { back: '/settings' } })}>Make or edit</Button>
+        </Card>
+        <Card className="space-y-3">
           <h2 className="font-semibold">Paste an old list</h2>
           <p className="text-sm text-muted">The app learns what you bring from packing lists you already have</p>
           <Button variant="secondary" className="w-full" onClick={() => void go('/import')}>Paste a list</Button>

@@ -45,7 +45,7 @@ export function FriendCard() {
       <p className="text-sm text-muted">Your friend starts their own family with their own trips. You do not see each other's lists. Each link works for one friend</p>
       {link && (
         <>
-          <p className="rounded-xl bg-cream p-3 text-sm break-all select-all">{url}</p>
+          <p className="glass-field rounded-2xl p-3 text-sm break-all select-all">{url}</p>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={() => void shareText('Try ProPack, a packing list for the whole family', url).then((ok) => { if (!ok) void copy() })}>Share</Button>
             <Button variant="secondary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</Button>
