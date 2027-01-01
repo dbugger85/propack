@@ -16,7 +16,10 @@ const TEXT: Record<string, string> = {
   PERSON_TAKEN: 'Someone has just joined with that name. Choose again',
   LAST_MEMBER: 'You are the only one who can log in. Use Delete everything in Settings instead',
   HAS_LOGIN: 'This person can log in, so they cannot be removed here',
-  NOT_INVITED: 'You need a family link to use ProPack. Ask the person who told you about it to send you one',
+  NOT_INVITED: 'You need an invitation to use ProPack. Open the link you were sent once more, or ask for a new one',
+  MAY_NOT_INVITE: 'Only the owner of this ProPack can invite friends',
+  TOO_MANY_LINKS: 'You have 20 unused links. Stop them first, then make a new one',
+  FRIEND_LINK_GONE: 'This link does not work any more. Each link works once, for 7 days. Ask for a new one',
   TOO_MANY_TRIPS: 'You have 300 trips. Delete some old ones first',
   NOT_FOUND: 'This is no longer available',
 }

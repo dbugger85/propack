@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useConfirm } from '../components/Confirm'
+import { FriendCard } from '../components/FriendCard'
 import { InstallCard } from '../components/InstallCard'
 import { OfflineNote } from '../components/SyncLine'
 import { Button, Card, ErrorBox, Page, TopBar } from '../components/ui'
@@ -12,7 +13,7 @@ import { useSyncState } from '../sync/SyncProvider'
 
 export default function SettingsPage() {
   const go = useNavigate()
-  const { email, logOut, forget, household, people, refresh } = useAuth()
+  const { email, logOut, forget, household, people, mayInviteFriends, refresh } = useAuth()
   const ask = useConfirm()
   const [error, setError] = useState('')
   const unsent = useSyncState().queue.length
@@ -68,6 +69,7 @@ export default function SettingsPage() {
             </ul>
           </Card>
         )}
+        {mayInviteFriends && <FriendCard />}
         <Card className="space-y-3">
           <p>Logged in as <strong className="break-all">{email}</strong></p>
           <Button variant="secondary" className="w-full" onClick={() => void leave()}>Log out</Button>

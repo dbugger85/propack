@@ -40,7 +40,7 @@ export function InviteCard() {
   return (
     <Card className="space-y-3">
       <h2 className="text-lg font-bold">Invite your partner</h2>
-      <p className="text-sm text-muted">They see all your trips and can pack, change and invite, just like you. Send the link only to your own family</p>
+      <p className="text-sm text-muted">They see all your trips and can pack, change and invite, just like you. Send the link only to your own family, never to friends</p>
       {invite ? (
         <>
           <p className="rounded-xl bg-cream p-3 text-sm break-all select-all">{url}</p>

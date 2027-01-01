@@ -14,7 +14,8 @@ interface Draft { id: string; name: string; age_group: AgeGroup }
 export default function WelcomePage() {
   return <RequireLogin><Welcome /></RequireLogin>
 }
-function Welcome() {
+/** invite: the code of a friend link, which gives the right to start a family */
+export function Welcome({ invite }: { invite?: string }) {
   const { household, accept } = useAuth()
   const [myId] = useState(newId)
   const [myName, setMyName] = useState('')
@@ -30,7 +31,7 @@ function Welcome() {
     setError('')
     try {
       // Trying again after a lost connection: the family may be there already, and adding a person twice is harmless
-      if (!made) await api.createHousehold({ name: 'Our family', myName: myName.trim(), personId: myId })
+      if (!made) await api.createHousehold({ name: 'Our family', myName: myName.trim(), personId: myId, invite })
       setMade(true)
       for (const p of others) if (p.name.trim()) await api.addPerson({ ...p, name: p.name.trim() })
       const me = await api.me()

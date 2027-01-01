@@ -1,7 +1,7 @@
 // Every route of the server part. tests/api.test.mjs imports ROUTES and fails when a route has no
 // «another family tries it» case, so a new route cannot be forgotten
 import type { InvitePreview, Me } from '../../src/lib/types.ts'
-import { clearCookie, endSession, mayStartFamily, newInviteCode, sessionCookie, startLogin, verifyLogin } from './auth.ts'
+import { clearCookie, endSession, mayStartFamily, newInviteCode, sessionCookie, startLogin, tokenHash, verifyLogin } from './auth.ts'
 import * as db from './db.ts'
 import { ApiError, bad, json, notFound, type Env } from './http.ts'
 import * as v from './validate.ts'
@@ -31,11 +31,16 @@ const iso = (ms: number) => new Date(ms).toISOString()
 const ok = () => json({ ok: true })
 const INVITE_DAYS = 7
 const MAX_TRIPS = 300
+const MAX_FRIEND_LINKS = 20
 
-/** A code is sent only to people in a family, those who may start one, and those holding a working family link */
+const isCode = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 60
+
+/** A code is sent only to people in a family, those who may start one, and those holding a working
+ *  family link or friend link */
 async function mayLogIn(env: Env, email: string, invite: unknown, now: number): Promise<boolean> {
   if (mayStartFamily(env, email) || (await db.isMember(env.DB, email))) return true
-  if (typeof invite !== 'string' || !invite || invite.length > 60) return false
+  if (!isCode(invite)) return false
+  if (await db.friendInviteWorks(env.DB, await tokenHash(invite), iso(now))) return true
   return db.householdByInvite(env.DB, invite, iso(now)).then(() => true, (e) => { if (e instanceof ApiError) return false; throw e })
 }
 
@@ -44,7 +49,7 @@ async function meBody(env: Env, email: string): Promise<Me> {
     .bind(email)
     .first<{ id: string; household_id: string }>()
   if (!p) return { email, household: null }
-  return { email, me: p.id, ...(await db.household(env.DB, p.household_id)) }
+  return { email, me: p.id, mayInviteFriends: mayStartFamily(env, email), ...(await db.household(env.DB, p.household_id)) }
 }
 
 export const ROUTES: Route[] = [
@@ -81,13 +86,17 @@ export const ROUTES: Route[] = [
     method: 'POST', path: '/household', access: 'noFamily',
     run: async ({ env, body, email, now }) => {
       const o = v.obj(body)
-      if (!mayStartFamily(env, email)) throw new ApiError(403, 'NOT_INVITED')
-      await db.createHousehold(
+      const free = mayStartFamily(env, email)
+      if (!free && !isCode(o.invite)) throw new ApiError(403, 'NOT_INVITED')
+      const made = await db.createHousehold(
         env.DB,
         crypto.randomUUID(),
         { name: v.tripName(o.name), personId: v.id(o.personId), myName: v.personName(o.myName), email },
         iso(now),
+        isCode(o.invite) ? await tokenHash(o.invite) : null,
+        free,
       )
+      if (made === 'no-invite') throw new ApiError(403, 'NOT_INVITED')
       return json(await meBody(env, email))
     },
   },
@@ -186,6 +195,37 @@ export const ROUTES: Route[] = [
       if (id !== householdId)
         await db.joinHousehold(env.DB, id, { email, ownHouseholdId: householdId || null, newId: crypto.randomUUID(), ...who }, iso(now))
       return json(await meBody(env, email))
+    },
+  },
+
+  {
+    method: 'GET', path: '/friend-invites', access: 'family',
+    run: async ({ env, householdId, now }) => json({ unused: await db.friendInvites(env.DB, householdId, iso(now)) }),
+  },
+  {
+    method: 'POST', path: '/friend-invites', access: 'family',
+    run: async ({ env, householdId, email, now }) => {
+      if (!mayStartFamily(env, email)) throw new ApiError(403, 'MAY_NOT_INVITE')
+      const code = newInviteCode()
+      const expiresAt = iso(now + INVITE_DAYS * 86_400_000)
+      if (!(await db.addFriendInvite(env.DB, householdId, await tokenHash(code), iso(now), expiresAt, MAX_FRIEND_LINKS)))
+        throw new ApiError(409, 'TOO_MANY_LINKS')
+      return json({ code, expiresAt })
+    },
+  },
+  {
+    method: 'DELETE', path: '/friend-invites', access: 'family',
+    run: async ({ env, householdId }) => {
+      await db.stopFriendInvites(env.DB, householdId)
+      return ok()
+    },
+  },
+  {
+    // Open, so a used link says so before anyone waits for an email. Tells nothing about who made it
+    method: 'GET', path: '/friend/:code', access: 'open',
+    run: async ({ env, params, now }) => {
+      if (!isCode(params.code) || !(await db.friendInviteWorks(env.DB, await tokenHash(params.code), iso(now)))) throw new ApiError(404, 'FRIEND_LINK_GONE')
+      return ok()
     },
   },
 

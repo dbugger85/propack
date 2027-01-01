@@ -42,7 +42,12 @@ export const api = {
   loginVerify: (email: string, request: string, code: string) => call<Me>('POST', '/login/verify', { email, request, code }),
   logout: () => call<Saved>('POST', '/logout'),
   me: () => call<Me>('GET', '/me'),
-  createHousehold: (v: { name: string; myName: string; personId: string }) => call<Me>('POST', '/household', v),
+  friendLinks: () => call<{ unused: number }>('GET', '/friend-invites'),
+  makeFriendLink: () => call<{ code: string; expiresAt: string }>('POST', '/friend-invites'),
+  stopFriendLinks: () => call<Saved>('DELETE', '/friend-invites'),
+  friendLinkWorks: (code: string) => call<Saved>('GET', `/friend/${encodeURIComponent(code)}`),
+  /** invite: the code of a friend link */
+  createHousehold: (v: { name: string; myName: string; personId: string; invite?: string }) => call<Me>('POST', '/household', v),
   deleteHousehold: () => call<Saved>('DELETE', '/household'),
   addPerson: (p: Pick<Person, 'id' | 'name' | 'age_group'>) => call<Saved>('POST', '/people', p),
   updatePerson: (id: string, set: Partial<Pick<Person, 'name' | 'age_group' | 'sort'>>) => call<Saved>('PATCH', `/people/${id}`, set),

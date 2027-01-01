@@ -94,7 +94,7 @@ export type Op =
   | { opId: string; tripId: string; kind: 'patch'; id: string; set: Partial<ItemFields> }
 
 export type Me =
-  | { email: string; me: string; household: Household; people: Person[] }
+  | { email: string; me: string; household: Household; people: Person[]; mayInviteFriends?: boolean }
   | { email: string; household: null }
 export interface TripData {
   rev: number

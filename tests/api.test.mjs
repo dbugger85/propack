@@ -32,7 +32,7 @@ test('not logged in: every route except login answers 401', async () => {
   db.prepare("update sessions set expires_at = '2020-01-01T00:00:00.000Z' where email = ?").run(expired.email)
   for (const user of [null, { cookie: 'propack=made-up' }, { cookie: 'propack=' }, expired])
     for (const r of ROUTES.filter((r) => r.access !== 'open')) await expectError(call(user, r.method, fill(r.path)), 401, 'NOT_LOGGED_IN')
-  assert.deepEqual(ROUTES.filter((r) => r.access === 'open').map((r) => r.path), ['/login/start', '/login/verify'])
+  assert.deepEqual(ROUTES.filter((r) => r.access === 'open').map((r) => r.path), ['/login/start', '/login/verify', '/friend/:code'])
 })
 
 test('logged in without a family: 403 on family routes', async () => {
@@ -72,6 +72,17 @@ const otherFamily = {
   },
   'GET /invite/:code': () => expectError(call(B, 'GET', `/invite/${uid()}`), 404, 'INVITE_UNKNOWN'),
   'POST /invite/:code/join': () => expectError(call(B, 'POST', `/invite/${uid()}/join`, { personId: A.people[1] }), 404, 'INVITE_UNKNOWN'),
+  'GET /friend-invites': async () => {
+    await ok(A, 'POST', '/friend-invites')
+    assert.deepEqual(await ok(B, 'GET', '/friend-invites'), { unused: 0 })
+  },
+  'POST /friend-invites': () => ok(B, 'POST', '/friend-invites'),
+  'DELETE /friend-invites': async () => {
+    await ok(B, 'DELETE', '/friend-invites')
+    assert.deepEqual(await ok(A, 'GET', '/friend-invites'), { unused: 1 })
+    await ok(A, 'DELETE', '/friend-invites')
+  },
+  'GET /friend/:code': () => expectError(call(B, 'GET', `/friend/${uid()}`), 404, 'FRIEND_LINK_GONE'),
   'POST /prefs': async () => {
     const p = { key: 'socks', pref: 'never', name: 'Socks', category: 'clothes' }
     await expectError(call(B, 'POST', '/prefs', { ...p, personId: A.people[2] }), 400)

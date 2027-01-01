@@ -5,7 +5,7 @@ pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 
 [vars]
-MAIL_FROM = "ProPack <propack@substitutor.no>"
+MAIL_FROM = "ProPack <propack@primetime.re>"
 # The only address the server part answers on (not used on the laptop)
 HOST = "propack.primetime.re"
 

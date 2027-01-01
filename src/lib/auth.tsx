@@ -25,6 +25,8 @@ interface AuthState {
   me: string
   household: Household | null
   people: Person[]
+  /** May send links that let friends start their own family */
+  mayInviteFriends: boolean
   /** After login, or when the server sent a fresh «me» */
   accept: (me: Me) => void
   refresh: () => Promise<void>
@@ -153,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const family = data?.household ? data : null
     return {
       status, needsLogin, checking, email: data?.email ?? savedEmail(), me: family?.me ?? '', household: family?.household ?? null,
-      people: family?.people ?? [], accept, refresh, logOut, forget,
+      people: family?.people ?? [], mayInviteFriends: family?.mayInviteFriends ?? false, accept, refresh, logOut, forget,
     }
   }, [status, needsLogin, checking, data, accept, refresh, logOut, forget])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

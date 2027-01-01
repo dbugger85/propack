@@ -38,14 +38,28 @@ export async function createHousehold(
   householdId: string,
   v: { name: string; personId: string; myName: string; email: string },
   now: string,
-) {
+  /** Hash of the friend link they came with. It is used up in the same transaction */
+  friend: string | null,
+  /** May start a family without a link too */
+  free: boolean,
+): Promise<'ok' | 'no-invite'> {
   try {
-    await db.batch([
-      db.prepare('insert into households (id, name, created_at) values (?, ?, ?)').bind(householdId, v.name, now),
+    const r = await db.batch([
       db
-        .prepare("insert into people (id, household_id, name, age_group, email, sort, created_at) values (?, ?, ?, 'adult', ?, 0, ?)")
+        .prepare(
+          `insert into households (id, name, created_at) select ?1, ?2, ?3
+           where ?5 or exists (select 1 from friend_invites where code_hash = ?4 and expires_at > ?3)`,
+        )
+        .bind(householdId, v.name, now, friend, free ? 1 : 0),
+      db
+        .prepare(
+          `insert into people (id, household_id, name, age_group, email, sort, created_at)
+           select ?1, id, ?3, 'adult', ?4, 0, ?5 from households where id = ?2`,
+        )
         .bind(v.personId, householdId, v.myName, v.email, now),
+      db.prepare('delete from friend_invites where code_hash = ?').bind(friend),
     ])
+    return r[0].meta.changes ? 'ok' : 'no-invite'
   } catch (e) {
     if (isUnique(e)) throw new ApiError(409, 'ALREADY_IN_FAMILY')
     throw e
@@ -265,6 +279,33 @@ export async function tripWithItems(db: DB, householdId: string, tripId: string)
   if (!row) return null
   const { rev, ...rest } = row
   return { rev, trip: toTrip(rest) as Trip, items: i.results as unknown as ItemRow[] }
+}
+
+// ---------- «Invite a friend»: links for starting a separate family
+
+/** false = too many unused links already */
+export async function addFriendInvite(db: DB, householdId: string, hash: string, now: string, expiresAt: string, max: number): Promise<boolean> {
+  const r = await db.batch([
+    db.prepare('delete from friend_invites where household_id = ? and expires_at <= ?').bind(householdId, now),
+    db
+      .prepare(
+        `insert into friend_invites (code_hash, household_id, created_at, expires_at) select ?1, ?2, ?3, ?4
+         where (select count(*) from friend_invites where household_id = ?2) < ?5`,
+      )
+      .bind(hash, householdId, now, expiresAt, max),
+  ])
+  return r[1].meta.changes > 0
+}
+export async function friendInvites(db: DB, householdId: string, now: string): Promise<number> {
+  const r = await db.prepare('select count(*) as n from friend_invites where household_id = ? and expires_at > ?').bind(householdId, now).first<{ n: number }>()
+  return r!.n
+}
+export async function stopFriendInvites(db: DB, householdId: string) {
+  await db.prepare('delete from friend_invites where household_id = ?').bind(householdId).run()
+}
+/** By the secret code, not by family: holding the link is what gives the right */
+export async function friendInviteWorks(db: DB, hash: string, now: string): Promise<boolean> {
+  return !!(await db.prepare('select 1 from friend_invites where code_hash = ? and expires_at > ?').bind(hash, now).first())
 }
 
 /** How many trips the family has, and how many items one trip has: for the limits */

@@ -878,7 +878,7 @@ Three parts. Stop for a check after each.
 
 ### Phase 4: live
 
-Started 2027-01-01. Owner's answers: only invited people may start a family (Q1), propack.primetime.re (Q2; its DNS is at Cloudflare), propack@substitutor.no (Q3; primetime.re is not set up for email in Resend). Done: steps 1–3 except the Resend key and the list of addresses, a security review of `functions/` and its fixes (family link stopped when a login is removed, email limits that cannot be reset, one request per login code, IPv6 counted by network, limits on trips and items, only one address answers). Uploaded with `npm run deploy`, not built from GitHub by Cloudflare, so nothing goes live by accident.
+Started 2027-01-01. Owner's answers: only invited people may start a family (Q1), propack.primetime.re (Q2; its DNS is at Cloudflare), propack@primetime.re (Q3). Done: steps 1–3 except the Resend key and the list of addresses, a security review of `functions/` and its fixes (family link stopped when a login is removed, email limits that cannot be reset, one request per login code, IPv6 counted by network, limits on trips and items, only one address answers). Uploaded with `npm run deploy`, not built from GitHub by Cloudflare, so nothing goes live by accident.
 
 The owner does the account steps; Claude gives the commands and values. Needs the answers to Q1–Q3 (section 9).
 

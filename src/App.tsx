@@ -8,6 +8,7 @@ import { AuthProvider } from './lib/auth'
 import { SyncProvider } from './sync/SyncProvider'
 import EditTripPage from './pages/EditTripPage'
 import FamilyPage from './pages/FamilyPage'
+import FriendPage from './pages/FriendPage'
 import HomePage from './pages/HomePage'
 import ImportPage from './pages/ImportPage'
 import JoinPage from './pages/JoinPage'
@@ -31,6 +32,7 @@ export default function App() {
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/join/:code" element={<JoinPage />} />
+                <Route path="/friend/:code" element={<FriendPage />} />
                 <Route path="/welcome" element={<WelcomePage />} />
                 <Route path="/" element={family(<HomePage />)} />
                 <Route path="/new" element={family(<NewTripPage />)} />
