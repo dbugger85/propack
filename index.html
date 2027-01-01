@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1eee8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1214" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ProPack" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="robots" content="noindex" />
+    <title>ProPack</title>
+    <meta name="description" content="A packing list that fits your trip and your family" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Shown only if the app can't start (an old browser), so the page never stays blank. The script is
+         a file of its own because the site allows no scripts inside the page (public/_headers) -->
+    <div id="cant-start" hidden style="max-width:28rem;margin:0 auto;padding:3rem 1.25rem;font:16px/1.5 system-ui,sans-serif">
+      <h1 style="font-size:1.4rem;margin:0 0 .75rem">ProPack could not open</h1>
+      <p style="margin:0 0 1.25rem">Your browser may be too old. Update it and try again</p>
+      <a href="/" style="color:inherit">Try again</a>
+    </div>
+    <noscript><p style="max-width:28rem;margin:0 auto;padding:3rem 1.25rem;font:16px/1.5 system-ui,sans-serif">ProPack needs JavaScript. Turn it on in the browser and load the page again</p></noscript>
+    <script src="/cant-start.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

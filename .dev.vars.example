@@ -1,0 +1,3 @@
+# Copied to .dev.vars by `npm run dev`. Only for the laptop, never for the live site
+DEV=1
+AUTH_SECRET=replace-me

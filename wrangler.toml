@@ -1,0 +1,14 @@
+# ProPack: website + functions/ (the server part) + one small D1 database.
+# The database id is filled in when the live database is made (docs/build.md, phase 4)
+name = "propack"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[vars]
+MAIL_FROM = "ProPack <propack@example.com>"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "propack"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

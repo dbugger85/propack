@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { AddItem } from '../components/AddItem'
+import { CheckRow, PackedProgress } from '../components/CheckRow'
+import { Chips } from '../components/Chips'
+import { useConfirm } from '../components/Confirm'
+import { NoInternet } from '../components/Guards'
+import { ItemSheet } from '../components/ItemSheet'
+import { Sheet } from '../components/Sheet'
+import { Button, Card, ErrorBox, Loading, Notice, Page, TopBar } from '../components/ui'
+import { normalise } from '../engine/keys'
+import { CATEGORIES } from '../engine/types'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { errorText } from '../lib/errors'
+import { dateRange } from '../lib/format'
+import { CATEGORY_LABEL } from '../lib/labels'
+import { fromTyped } from '../lib/makeItems'
+import type { ItemRow } from '../lib/types'
+import { useTrip } from '../sync/useTrip'
+
+const SHARED = 'shared'
+type Toast = { text: string; undo?: () => void }
+
+export default function TripPage() {
+  const { id = '' } = useParams()
+  return <TripView key={id} id={id} />
+}
+function TripView({ id }: { id: string }) {
+  const go = useNavigate()
+  const ask = useConfirm()
+  const { people } = useAuth()
+  const { trip, items, loadError, saveError, addItems, patchItem, reload } = useTrip(id)
+  const [filter, setFilter] = useState('all')
+  const [openId, setOpenId] = useState('')
+  const [menu, setMenu] = useState(false)
+  const [error, setError] = useState('')
+  const [toast, setToast] = useState<Toast | null>(null)
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 6000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  // The people coming, and anyone else who has items here
+  const sections = useMemo(() => {
+    const has = new Set(items.filter((i) => i.state === 'list').map((i) => i.person_id))
+    return [
+      ...people.filter((p) => trip?.people.includes(p.id) || has.has(p.id)).map((p) => ({ id: p.id as string | null, name: p.name })),
+      { id: null, name: 'Shared' },
+    ]
+  }, [items, people, trip])
+
+  if (!trip) {
+    if (loadError === 'gone')
+      return (
+        <>
+          <TopBar title="Trip" back="/" />
+          <Page><Notice>This trip is no longer available</Notice><Link to="/" className="text-brand underline">Go to your trips</Link></Page>
+        </>
+      )
+    if (loadError) return <><TopBar title="Trip" back="/" /><NoInternet retry={() => void reload()} /></>
+    return <Loading title="" back="/" />
+  }
+
+  const on = items.filter((i) => i.state === 'list')
+  const shown = sections.filter((s) => filter === 'all' || filter === (s.id ?? SHARED))
+  const visible = (i: ItemRow) => filter === 'all' || filter === (i.person_id ?? SHARED)
+  const maybe = items.filter((i) => i.state === 'maybe' && visible(i))
+  const removed = items.filter((i) => i.state === 'removed' && visible(i))
+  const open = items.find((i) => i.id === openId)
+  const nameOf = (i: ItemRow) => people.find((p) => p.id === i.person_id)?.name ?? 'Shared'
+
+  function add(text: string, personId: string | null) {
+    const row = fromTyped(text, personId)
+    const same = items.filter((i) => i.person_id === personId)
+    if (same.some((i) => i.state === 'list' && normalise(i.name) === normalise(row.name)))
+      return setToast({ text: `${row.name} is already on the list` })
+    // Waiting under «Maybe» or «Removed»? Then bring that one back instead of making a second
+    const old = same.find((i) => i.state !== 'list' && i.item_key === row.item_key)
+    if (old) patchItem(old.id, { state: 'list', name: row.name })
+    else addItems([row])
+  }
+  function remove(i: ItemRow) {
+    setOpenId('')
+    patchItem(i.id, { state: 'removed' })
+    setToast({ text: `${i.name} removed`, undo: () => patchItem(i.id, { state: 'list' }) })
+  }
+  async function deleteTrip() {
+    setMenu(false)
+    if (!(await ask(`Delete ${trip!.name} and its list?`, { confirm: 'Delete', danger: true }))) return
+    try {
+      await api.deleteTrip(id)
+      void go('/', { replace: true })
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+
+  return (
+    <>
+      <TopBar
+        title={trip.name} back="/"
+        right={<button type="button" aria-label="More" onClick={() => setMenu(true)} className="h-11 w-11 rounded-full text-2xl text-brand">⋯</button>}
+      />
+      <Page>
+        <div className="space-y-2">
+          <p className="text-sm text-muted">{dateRange(trip.start_date, trip.end_date)}{trip.settings.destination && ` · ${trip.settings.destination}`}</p>
+          <PackedProgress done={on.filter((i) => i.packed).length} total={on.length} />
+        </div>
+        <ErrorBox>{saveError || error}</ErrorBox>
+        <Chips
+          label="Show" options={[{ value: 'all', label: 'Everyone' }, ...sections.map((s) => ({ value: s.id ?? SHARED, label: s.name }))]}
+          isOn={(v) => v === filter} onTap={setFilter}
+        />
+        {shown.map((s) => {
+          const mine = on.filter((i) => i.person_id === s.id)
+          return (
+            <Card key={s.id ?? SHARED} className="space-y-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-display text-2xl uppercase tracking-wide break-words">{s.name}</h2>
+                <span className="shrink-0 text-sm text-muted tabular-nums">{mine.filter((i) => i.packed).length} of {mine.length}</span>
+              </div>
+              {CATEGORIES.filter((c) => mine.some((i) => i.category === c)).map((c) => (
+                <div key={c}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{CATEGORY_LABEL[c]}</h3>
+                  {mine.filter((i) => i.category === c).map((i) => (
+                    <CheckRow
+                      key={i.id} checked={!!i.packed} onToggle={() => patchItem(i.id, { packed: i.packed ? 0 : 1 })}
+                      menu={<button type="button" aria-label={`Change ${i.name}`} onClick={() => setOpenId(i.id)} className="-mr-2 h-12 w-11 shrink-0 text-xl text-muted">⋯</button>}
+                    >
+                      {i.name}{i.qty > 1 && <span className="font-semibold tabular-nums"> × {i.qty}</span>}
+                    </CheckRow>
+                  ))}
+                </div>
+              ))}
+              <AddItem label={`Add item for ${s.name}`} onAdd={(t) => add(t, s.id)} />
+            </Card>
+          )
+        })}
+        <Fold title="Maybe" rows={maybe} button="Add" nameOf={filter === 'all' ? nameOf : undefined} onTap={(i) => patchItem(i.id, { state: 'list' })} />
+        <Fold title="Removed" rows={removed} button="Put back" nameOf={filter === 'all' ? nameOf : undefined} onTap={(i) => patchItem(i.id, { state: 'list' })} />
+      </Page>
+
+      {open && (
+        <ItemSheet
+          key={open.id} item={open} people={people.filter((p) => sections.some((s) => s.id === p.id))} onClose={() => setOpenId('')}
+          onChange={(set) => patchItem(open.id, set)} onRemove={() => remove(open)}
+        />
+      )}
+      {menu && (
+        <Sheet title={trip.name} onClose={() => setMenu(false)}>
+          <div className="grid gap-2">
+            <Button variant="secondary" onClick={() => void go(`/trip/${id}/edit`)}>Edit trip</Button>
+            <Button variant="danger" onClick={() => void deleteTrip()}>Delete trip</Button>
+          </div>
+        </Sheet>
+      )}
+      {toast && (
+        <div role="status" className="fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="flex min-h-12 max-w-full items-center gap-3 rounded-2xl bg-ink px-4 text-cream shadow-card">
+            <span className="truncate">{toast.text}</span>
+            {toast.undo && (
+              <button type="button" className="min-h-12 px-2 font-bold underline" onClick={() => { toast.undo!(); setToast(null) }}>Undo</button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A folded list with one button per row: «Maybe» and «Removed» */
+function Fold({ title, rows, button, nameOf, onTap }: {
+  title: string
+  rows: ItemRow[]
+  button: string
+  /** Shows who it is for, when several people's items are mixed */
+  nameOf?: (i: ItemRow) => string
+  onTap: (i: ItemRow) => void
+}) {
+  const [open, setOpen] = useState(false)
+  if (!rows.length) return null
+  const groups = nameOf ? [...new Set(rows.map(nameOf))] : [null]
+  return (
+    <Card>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-11 w-full items-center justify-between text-left">
+        <h2 className="font-display text-xl uppercase tracking-wide">{title} ({rows.length})</h2>
+        <span className="text-sm font-semibold text-brand">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {open && groups.map((g) => (
+        <div key={g ?? ''} className="pt-3">
+          {g && <h3 className="font-semibold">{g}</h3>}
+          <ul className="divide-y divide-line/70">
+            {rows.filter((i) => !nameOf || nameOf(i) === g).map((i) => (
+              <li key={i.id} className="flex min-h-12 items-center justify-between gap-3">
+                <span className="min-w-0 break-words">{i.name}{i.qty > 1 && ` × ${i.qty}`}</span>
+                <button type="button" aria-label={`${button} ${i.name}`} onClick={() => onTap(i)} className="min-h-11 shrink-0 px-3 font-semibold text-brand">{button}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </Card>
+  )
+}

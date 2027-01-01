@@ -1,0 +1,100 @@
+import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { Chips } from '../components/Chips'
+import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
+import { Button, Card, ErrorBox, Field, Input, Page, TopBar } from '../components/ui'
+import { STARTER } from '../engine/starter'
+import { suggest } from '../engine/suggest'
+import type { Climate, TripType } from '../engine/types'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { errorText } from '../lib/errors'
+import { addDays, shortDate, today } from '../lib/format'
+import { newId } from '../lib/id'
+import { options, TRIP_TYPE_LABEL } from '../lib/labels'
+import { fromSuggestion, tripInput } from '../lib/makeItems'
+import type { ItemRow, TripSettings } from '../lib/types'
+
+const CLIMATE: Partial<Record<TripType, Climate>> = { beach: 'warm', ski: 'cold' }
+const nextFriday = () => {
+  const t = today()
+  return addDays(t, (5 - new Date(`${t}T00:00:00Z`).getUTCDay() + 7) % 7 || 7)
+}
+function autoName(type: TripType | null, start: string) {
+  if (!type || !start) return ''
+  return `${type === 'family' ? 'Visiting family' : type === 'tournament' ? 'Tournament' : `${TRIP_TYPE_LABEL[type]} trip`}, ${shortDate(start)}`
+}
+
+export default function NewTripPage() {
+  const go = useNavigate()
+  const { people } = useAuth()
+  const [type, setType] = useState<TripType | null>(null)
+  const [start, setStart] = useState(nextFriday)
+  const [end, setEnd] = useState(() => addDays(nextFriday(), 2))
+  const [who, setWho] = useState(() => people.map((p) => p.id))
+  const [settings, setSettings] = useState<TripSettings>({
+    climate: 'mild', flying: false, driving: false, swimming: false, laundry: false, abroad: false, destination: '',
+  })
+  const [weatherChosen, setWeatherChosen] = useState(false)
+  const [ownName, setOwnName] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  // The same choices sent again (bad connection) keep the same ids, so a trip is never made twice
+  const last = useRef<{ key: string; trip: Parameters<typeof api.createTrip>[0]; items: ItemRow[] } | null>(null)
+
+  const name = ownName ?? autoName(type, start)
+  const coming = people.filter((p) => who.includes(p.id))
+  const ready = type && start && end && end >= start && coming.length > 0 && name.trim()
+
+  async function make() {
+    if (!type) return
+    setBusy(true)
+    setError('')
+    const t = { name: name.trim(), trip_type: type, start_date: start, end_date: end, settings, people: coming.map((p) => p.id) }
+    const key = JSON.stringify(t)
+    if (last.current?.key !== key)
+      last.current = { key, trip: { id: newId(), ...t }, items: suggest(tripInput(t, coming), STARTER, [], []).map(fromSuggestion) }
+    try {
+      const { id } = await api.createTrip(last.current.trip, last.current.items)
+      void go(`/trip/${id}`, { replace: true })
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <TopBar title="New trip" back="/" />
+      <Page>
+        <Card className="space-y-3">
+          <h2 className="font-semibold">What kind of trip?</h2>
+          <Chips
+            big label="Kind of trip" options={options(TRIP_TYPE_LABEL)} isOn={(v) => v === type}
+            onTap={(v) => {
+              setType(v)
+              if (!weatherChosen) setSettings((s) => ({ ...s, climate: CLIMATE[v] ?? 'mild' }))
+            }}
+          />
+        </Card>
+        <Card className="space-y-3">
+          <h2 className="font-semibold">When?</h2>
+          <DateFields start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} />
+        </Card>
+        <Card className="space-y-3">
+          <h2 className="font-semibold">Who is coming?</h2>
+          <WhoField people={people} chosen={who} onChange={setWho} />
+        </Card>
+        <Card>
+          <SettingsFields value={settings} onChange={(s) => { if (s.climate !== settings.climate) setWeatherChosen(true); setSettings(s) }} />
+        </Card>
+        <Card>
+          <Field label="Name of the trip">
+            <Input value={name} maxLength={60} placeholder="Choose the kind of trip first" onChange={(e) => setOwnName(e.target.value)} />
+          </Field>
+        </Card>
+        <ErrorBox>{error}</ErrorBox>
+        <Button className="w-full" disabled={!ready || busy} onClick={() => void make()}>{busy ? 'Making the list …' : 'Make the list'}</Button>
+      </Page>
+    </>
+  )
+}

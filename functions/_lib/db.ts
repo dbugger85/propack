@@ -1,0 +1,253 @@
+// All SQL about a family's data. RULE: every function takes householdId first and uses it in the
+// «where» (or a trip id already checked with tripRev). Nothing here reads or changes a family's
+// data without it: that is the whole access check (docs/build.md 2.3)
+import type { AgeGroup } from '../../src/engine/types.ts'
+import type { Household, ItemFields, ItemRow, Person, Trip, TripSummary } from '../../src/lib/types.ts'
+import { ApiError } from './http.ts'
+
+type DB = D1Database
+const ITEM_COLS =
+  'id, person_id, packer_id, item_key, name, category, qty, rule_qty, packed, state, suggested, origin, reason, review'
+const TRIP_COLS = 't.id, t.name, t.trip_type, t.start_date, t.end_date, t.settings, t.people, t.imported, t.reviewed_at'
+
+const isUnique = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e))
+type TripRow = Omit<Trip, 'settings' | 'people'> & { settings: string; people: string }
+const toTrip = <T extends TripRow>(r: T) => ({ ...r, settings: JSON.parse(r.settings), people: JSON.parse(r.people) })
+
+// ---------- family
+
+export async function household(db: DB, householdId: string): Promise<{ household: Household; people: Person[] }> {
+  const [h, p] = await db.batch([
+    db.prepare('select id, name from households where id = ?').bind(householdId),
+    db.prepare('select id, name, age_group, email, sort from people where household_id = ? order by sort, created_at').bind(householdId),
+  ])
+  return { household: h.results[0] as Household, people: p.results as Person[] }
+}
+
+/** Makes a family with its first person, who can log in with the email. One family per email (unique) */
+export async function createHousehold(
+  db: DB,
+  householdId: string,
+  v: { name: string; personId: string; myName: string; email: string },
+  now: string,
+) {
+  try {
+    await db.batch([
+      db.prepare('insert into households (id, name, created_at) values (?, ?, ?)').bind(householdId, v.name, now),
+      db
+        .prepare("insert into people (id, household_id, name, age_group, email, sort, created_at) values (?, ?, ?, 'adult', ?, 0, ?)")
+        .bind(v.personId, householdId, v.myName, v.email, now),
+    ])
+  } catch (e) {
+    if (isUnique(e)) throw new ApiError(409, 'ALREADY_IN_FAMILY')
+    throw e
+  }
+}
+export async function renameHousehold(db: DB, householdId: string, name: string) {
+  await db.prepare('update households set name = ? where id = ?').bind(name, householdId).run()
+}
+/** Everything, including the logins of everyone in the family */
+export async function deleteHousehold(db: DB, householdId: string) {
+  const emails = '(select email from people where household_id = ? and email is not null)'
+  await db.batch([
+    db.prepare(`delete from sessions where email in ${emails}`).bind(householdId),
+    db.prepare(`delete from login_codes where email in ${emails}`).bind(householdId),
+    db.prepare('delete from households where id = ?').bind(householdId),
+  ])
+}
+
+// ---------- people
+
+export async function peopleIds(db: DB, householdId: string): Promise<Set<string>> {
+  const r = await db.prepare('select id from people where household_id = ?').bind(householdId).all<{ id: string }>()
+  return new Set(r.results.map((p) => p.id))
+}
+export async function addPerson(
+  db: DB,
+  householdId: string,
+  p: { id: string; name: string; age_group: AgeGroup },
+  now: string,
+) {
+  // «or ignore»: sending the same new person twice is harmless. At most 30 in a family
+  await db
+    .prepare(
+      `insert or ignore into people (id, household_id, name, age_group, sort, created_at)
+       select ?1, ?2, ?3, ?4, (select coalesce(max(sort), 0) + 1 from people where household_id = ?2), ?5
+       where (select count(*) from people where household_id = ?2) < 30`,
+    )
+    .bind(p.id, householdId, p.name, p.age_group, now)
+    .run()
+}
+export async function updatePerson(
+  db: DB,
+  householdId: string,
+  personId: string,
+  set: { name?: string; age_group?: AgeGroup; sort?: number },
+): Promise<boolean> {
+  const cols = Object.keys(set) as (keyof typeof set)[]
+  const r = await db
+    .prepare(`update people set ${cols.map((c) => `${c} = ?`).join(', ')} where id = ? and household_id = ?`)
+    .bind(...cols.map((c) => set[c]!), personId, householdId)
+    .run()
+  return r.meta.changes > 0
+}
+export async function deletePerson(db: DB, householdId: string, personId: string): Promise<'ok' | 'missing' | 'login'> {
+  const p = await db
+    .prepare('select email from people where id = ? and household_id = ?')
+    .bind(personId, householdId)
+    .first<{ email: string | null }>()
+  if (!p) return 'missing'
+  if (p.email) return 'login'
+  await db.batch([
+    db
+      .prepare(
+        'update trips set rev = rev + 1 where household_id = ?1 and id in (select trip_id from items where person_id = ?2 or packer_id = ?2)',
+      )
+      .bind(householdId, personId),
+    db.prepare('delete from people where id = ? and household_id = ? and email is null').bind(personId, householdId),
+  ])
+  return 'ok'
+}
+
+// ---------- trips
+
+export async function trips(db: DB, householdId: string): Promise<TripSummary[]> {
+  const r = await db
+    .prepare(
+      `select ${TRIP_COLS}, coalesce(sum(i.state = 'list'), 0) as total,
+              coalesce(sum(i.state = 'list' and i.packed = 1), 0) as packed
+       from trips t left join items i on i.trip_id = t.id
+       where t.household_id = ? group by t.id order by t.start_date, t.created_at`,
+    )
+    .bind(householdId)
+    .all<TripRow & { total: number; packed: number }>()
+  return r.results.map(toTrip)
+}
+
+/** The access check for everything about one trip: null when it is not this family's */
+export async function tripRev(db: DB, householdId: string, tripId: string): Promise<number | null> {
+  const r = await db
+    .prepare('select rev from trips where id = ? and household_id = ?')
+    .bind(tripId, householdId)
+    .first<{ rev: number }>()
+  return r ? r.rev : null
+}
+export async function tripWithItems(db: DB, householdId: string, tripId: string) {
+  const [t, i] = await db.batch([
+    db.prepare(`select ${TRIP_COLS}, t.rev from trips t where t.id = ? and t.household_id = ?`).bind(tripId, householdId),
+    db
+      .prepare(
+        `select ${ITEM_COLS} from items where trip_id = (select id from trips where id = ? and household_id = ?)
+         order by created_at, rowid`,
+      )
+      .bind(tripId, householdId),
+  ])
+  const row = t.results[0] as (TripRow & { rev: number }) | undefined
+  if (!row) return null
+  const { rev, ...rest } = row
+  return { rev, trip: toTrip(rest) as Trip, items: i.results as unknown as ItemRow[] }
+}
+
+/** The trip and all its items in one transaction, so nothing is ever half-made */
+export async function createTrip(db: DB, householdId: string, t: Trip, items: ItemRow[], now: string) {
+  const cols = ITEM_COLS.split(', ')
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `insert into trips (id, household_id, name, trip_type, start_date, end_date, settings, people, imported, created_at)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(t.id, householdId, t.name, t.trip_type, t.start_date, t.end_date, JSON.stringify(t.settings), JSON.stringify(t.people), t.imported, now),
+      db
+        .prepare(
+          `insert into items (trip_id, created_at, ${ITEM_COLS})
+           select ?1, ?2, ${cols.map((c) => `json_extract(value, '$.${c}')`).join(', ')} from json_each(?3)`,
+        )
+        .bind(t.id, now, JSON.stringify(items)),
+    ])
+  } catch (e) {
+    if (isUnique(e)) throw new ApiError(409, 'ID_TAKEN')
+    throw e
+  }
+}
+export async function updateTrip(
+  db: DB,
+  householdId: string,
+  tripId: string,
+  set: Partial<Pick<Trip, 'name' | 'start_date' | 'end_date' | 'settings' | 'people'>> & { reviewed_at?: string },
+) {
+  const cols = Object.keys(set) as (keyof typeof set)[]
+  const values = cols.map((c) => (c === 'settings' || c === 'people' ? JSON.stringify(set[c]) : (set[c] as string)))
+  const batch = [
+    db
+      .prepare(`update trips set rev = rev + 1${cols.map((c) => `, ${c} = ?`).join('')} where id = ? and household_id = ?`)
+      .bind(...values, tripId, householdId),
+  ]
+  // People taken off the trip: their items go too
+  if (set.people)
+    batch.push(
+      db
+        .prepare(
+          `delete from items where trip_id = (select id from trips where id = ?1 and household_id = ?2)
+           and person_id is not null and person_id not in (select value from json_each(?3))`,
+        )
+        .bind(tripId, householdId, JSON.stringify(set.people)),
+    )
+  await db.batch(batch)
+}
+export async function deleteTrip(db: DB, householdId: string, tripId: string): Promise<boolean> {
+  const r = await db.prepare('delete from trips where id = ? and household_id = ?').bind(tripId, householdId).run()
+  return r.meta.changes > 0
+}
+
+// ---------- items
+
+export type CheckedOp =
+  | { opId: string; kind: 'insert'; row: ItemRow }
+  | { opId: string; kind: 'patch'; id: string; set: Partial<ItemFields> }
+
+/** Applies the ops in order, in one transaction. Sending the same ops twice is harmless: they set values */
+export async function applyOps(db: DB, householdId: string, tripId: string, ops: CheckedOp[], now: string) {
+  // Every statement repeats the family check, so this is safe even if a caller forgets tripRev
+  const mine = '(select id from trips where id = ? and household_id = ?)'
+  const cols = ITEM_COLS.split(', ') as (keyof ItemRow)[]
+  const statements = ops.map((op) => {
+    if (op.kind === 'insert')
+      return db
+        .prepare(
+          `insert or ignore into items (trip_id, created_at, ${ITEM_COLS})
+           select t.id, ?, ${cols.map(() => '?').join(', ')} from trips t where t.id = ? and t.household_id = ?
+           returning ${ITEM_COLS}`,
+        )
+        .bind(now, ...cols.map((c) => op.row[c]), tripId, householdId)
+    const set = Object.keys(op.set) as (keyof ItemFields)[]
+    return db
+      .prepare(`update items set ${set.map((c) => `${c} = ?`).join(', ')} where id = ? and trip_id = ${mine} returning ${ITEM_COLS}`)
+      .bind(...set.map((c) => op.set[c]!), op.id, tripId, householdId)
+  })
+  statements.push(
+    db.prepare('update trips set rev = rev + 1 where id = ? and household_id = ? returning rev').bind(tripId, householdId),
+  )
+  const results = await db.batch(statements)
+  const rows = new Map<string, ItemRow>()
+  const missing: string[] = []
+  const missedInserts: { opId: string; id: string }[] = []
+  ops.forEach((op, i) => {
+    const row = results[i].results[0] as ItemRow | undefined
+    if (row) rows.set(row.id, row)
+    else if (op.kind === 'patch') missing.push(op.opId)
+    else missedInserts.push({ opId: op.opId, id: op.row.id })
+  })
+  // An insert that was ignored is normally one that arrived before: answer with the row as it is now
+  if (missedInserts.length) {
+    const r = await db
+      .prepare(`select ${ITEM_COLS} from items where trip_id = ${mine} and id in (select value from json_each(?))`)
+      .bind(tripId, householdId, JSON.stringify(missedInserts.map((m) => m.id)))
+      .all<ItemRow>()
+    for (const row of r.results) rows.set(row.id, row)
+    for (const m of missedInserts) if (!rows.has(m.id)) missing.push(m.opId)
+  }
+  const rev = (results.at(-1)!.results[0] as { rev: number }).rev
+  return { rev, items: [...rows.values()], missing }
+}

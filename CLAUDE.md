@@ -1,0 +1,26 @@
+# ProPack – notes for Claude
+
+Family packing lists: pick the kind of trip and who is coming, get a list that fits, tick it off. Later: it learns from past trips, and a partner shares the list. Phone first, English only.
+
+**Status:** phase 1 built 2027-01-01 (one person, laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 2, learning. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
+
+**Owner:** a beginner who builds with Claude. Explain in plain language. Ask before creating accounts or databases, deploying, committing or pushing.
+
+## Commands
+`npm run dev` (app on http://localhost:5173, also on the home Wi-Fi; makes `.dev.vars` and the local database by itself; the login code fills itself in), `npm run seed` (while dev runs: made-up family, log in as seed@example.com), `npm test` (rules, texts), `npm run test:api` (server and break-in tests), `npm run build`, `npm run e2e` (real browser against the build, screenshots in `tests/screenshots/`), `npm run lint`.
+
+## Rules
+- Never `alert`/`confirm`/`prompt`: `useConfirm()` or `Sheet`. No full stop after the last sentence of any text on screen. No «+» before button labels. `tests/texts.test.ts` checks these
+- The repo may become public: no real names, addresses, ids or keys. Tests use «Adult A» and `@example.com`
+- Light/dark is the button at the top of every page (`ThemeButton`), not a setting (owner's choice)
+- Touch targets at least 44 px. Colours are tokens in `src/index.css` (light, and `html[data-mode="dark"]`)
+
+## Where things are
+- `functions/api/[[path]].ts`: the only way in to the server. Checks route, same site, login, family, in that order. `functions/_lib/routes.ts` has every route, `auth.ts` the login, `validate.ts` all input checks
+- **Access rule:** all SQL about a family is in `functions/_lib/db.ts` and every function takes `householdId` and uses it in the `where`. A new route must get an «another family» case in `tests/api.test.mjs`, or that test fails
+- Login codes are made to expire, never deleted early: the limits (per address, network, day) count the rows
+- `src/engine/`: pure suggestion rules and the starter list (`starter.ts`). Never rename or reuse a starter key. `tests/starter.test.ts` keeps lists short: move things to `maybe(...)` rather than raising the limits
+- `src/sync/`: the only code that reads or writes a trip's items. Pages use `useTrip()`. The screen shows `applyOps(server copy, changes not confirmed)`. Items are never deleted, only `state: 'removed'`. Phase 3 replaces the inside of `useTrip`
+- No `lazy()` pages (needed for offline in phase 3). Files used by both node tests and the app import with `.ts` endings
+- Icons: `public/icons/icon.svg` (rounded) and `icon-square.svg`, PNGs made with `rsvg-convert` as in ProDugnad; the small `public/logo.svg` is a simpler drawing
+- `wrangler pages dev` ignores `--env-file`; `scripts/local.mjs` passes settings with `-b`
