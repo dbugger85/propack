@@ -8,8 +8,10 @@ import { AuthProvider } from './lib/auth'
 import EditTripPage from './pages/EditTripPage'
 import FamilyPage from './pages/FamilyPage'
 import HomePage from './pages/HomePage'
+import ImportPage from './pages/ImportPage'
 import LoginPage from './pages/LoginPage'
 import NewTripPage from './pages/NewTripPage'
+import ReviewPage from './pages/ReviewPage'
 import SettingsPage from './pages/SettingsPage'
 import TripPage from './pages/TripPage'
 import WelcomePage from './pages/WelcomePage'
@@ -30,6 +32,8 @@ export default function App() {
               <Route path="/new" element={family(<NewTripPage />)} />
               <Route path="/trip/:id" element={family(<TripPage />)} />
               <Route path="/trip/:id/edit" element={family(<EditTripPage />)} />
+              <Route path="/trip/:id/review" element={family(<ReviewPage />)} />
+              <Route path="/import" element={family(<ImportPage />)} />
               <Route path="/family" element={family(<FamilyPage />)} />
               <Route path="/settings" element={family(<SettingsPage />)} />
               <Route path="*" element={<Page><Notice>This page does not exist</Notice><Link to="/" className="text-brand underline">Go to your trips</Link></Page>} />

@@ -3,7 +3,7 @@ import { normalise } from '../engine/keys'
 import { STARTER } from '../engine/starter'
 
 /** «Add item» field with suggestions from the starter list while typing */
-export function AddItem({ label, onAdd }: { label: string; onAdd: (name: string) => void }) {
+export function AddItem({ label, placeholder = 'Add item', onAdd }: { label: string; placeholder?: string; onAdd: (name: string) => void }) {
   const [text, setText] = useState('')
   const id = useId()
   const hits = useMemo(() => {
@@ -32,7 +32,7 @@ export function AddItem({ label, onAdd }: { label: string; onAdd: (name: string)
       <div className="flex gap-2">
         <label htmlFor={id} className="sr-only">{label}</label>
         <input
-          id={id} value={text} maxLength={60} placeholder="Add item" autoComplete="off" enterKeyHint="done" onChange={(e) => setText(e.target.value)}
+          id={id} value={text} maxLength={60} placeholder={placeholder} autoComplete="off" enterKeyHint="done" onChange={(e) => setText(e.target.value)}
           className="min-h-12 w-full min-w-0 rounded-xl border border-line bg-white px-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         />
         {text.trim() && <button type="submit" className="min-h-12 rounded-xl bg-brand px-4 font-semibold text-white">Add</button>}

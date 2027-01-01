@@ -4,11 +4,10 @@ import { useConfirm } from '../components/Confirm'
 import { NoInternet } from '../components/Guards'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
 import { Button, Card, ErrorBox, Field, Input, Loading, Notice, Page, TopBar } from '../components/ui'
-import { STARTER } from '../engine/starter'
-import { suggest } from '../engine/suggest'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
+import { suggestFor } from '../lib/learning'
 import { fromSuggestion, tripInput } from '../lib/makeItems'
 import type { ItemRow, Trip } from '../lib/types'
 import { sendItems } from '../sync/sendItems'
@@ -33,7 +32,7 @@ export default function EditTripPage() {
 function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: string }) {
   const go = useNavigate()
   const ask = useConfirm()
-  const { people } = useAuth()
+  const { people, household } = useAuth()
   const [name, setName] = useState(trip.name)
   const [start, setStart] = useState(trip.start_date)
   const [end, setEnd] = useState(trip.end_date)
@@ -57,7 +56,7 @@ function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: strin
       // same ids, which is harmless, so nobody gets double
       const input = tripInput({ trip_type: trip.trip_type, ...next }, people.filter((p) => who.includes(p.id)))
       for (const p of who.filter((p) => !was.includes(p) && !items.some((i) => i.person_id === p))) {
-        made.current[p] ??= suggest(input, STARTER, [], []).filter((s) => s.personId === p).map(fromSuggestion)
+        made.current[p] ??= suggestFor(input, (await api.history()).trips, household!, trip.id).filter((s) => s.personId === p).map(fromSuggestion)
         await sendItems(trip.id, made.current[p])
       }
       await api.updateTrip(trip.id, next)

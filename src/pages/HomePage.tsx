@@ -5,7 +5,7 @@ import { NoInternet } from '../components/Guards'
 import { ThemeButton } from '../components/ThemeButton'
 import { Brand, Button, Card, Loading, Page } from '../components/ui'
 import { api } from '../lib/api'
-import { dateRange, today } from '../lib/format'
+import { addDays, dateRange, today } from '../lib/format'
 import { TRIP_TYPE_LABEL } from '../lib/labels'
 import type { TripSummary } from '../lib/types'
 
@@ -29,8 +29,11 @@ export default function HomePage() {
   }, [load])
 
   const now = today()
-  const coming = trips?.filter((t) => t.end_date >= now) ?? []
-  const earlier = (trips?.filter((t) => t.end_date < now) ?? []).reverse()
+  const real = trips?.filter((t) => !t.imported) ?? [] // pasted old lists live under Settings
+  const coming = real.filter((t) => t.end_date >= now)
+  const earlier = real.filter((t) => t.end_date < now).reverse()
+  // Asked once, for a trip that was really packed for, while it is still remembered
+  const ask = earlier.find((t) => !t.reviewed_at && t.packed > 0 && t.end_date >= addDays(now, -60))
   return (
     <>
       <header className="sticky top-0 z-10 border-b border-line/70 bg-cream/90">
@@ -46,7 +49,16 @@ export default function HomePage() {
       {!trips ? (failed ? <NoInternet retry={() => void load()} /> : <Loading />) : (
         <Page>
           <Button className="w-full" onClick={() => void go('/new')}>New trip</Button>
-          {!trips.length && <p className="py-6 text-center text-muted">No trips yet. Make your first list in a minute</p>}
+          {!real.length && <p className="py-6 text-center text-muted">No trips yet. Make your first list in a minute</p>}
+          {ask && (
+            <Link to={`/trip/${ask.id}/review`} className="block">
+              <Card className="space-y-1">
+                <h2 className="text-lg font-bold">How did it go?</h2>
+                <p className="text-sm text-muted">{ask.name}. One minute now makes the next list better</p>
+                <p className="font-semibold text-brand">Tell the app</p>
+              </Card>
+            </Link>
+          )}
           {coming.length > 0 && <TripList title="Coming up" trips={coming} />}
           {earlier.length > 0 && <TripList title="Earlier" trips={earlier} />}
         </Page>

@@ -1,5 +1,6 @@
 // Talks to the server part (functions/). Every failure becomes an ApiError with a short code
-import type { Me, Op, OpsResult, Person, Trip, TripData, TripSummary, ItemRow } from './types.ts'
+import type { Category } from '../engine/types.ts'
+import type { HistoryTrip, Me, Op, OpsResult, Person, Trip, TripData, TripSummary, ItemRow } from './types.ts'
 
 export class ApiError extends Error {
   /** 0 = no answer (offline) */
@@ -40,10 +41,13 @@ export const api = {
   addPerson: (p: Pick<Person, 'id' | 'name' | 'age_group'>) => call<Saved>('POST', '/people', p),
   updatePerson: (id: string, set: Partial<Pick<Person, 'name' | 'age_group' | 'sort'>>) => call<Saved>('PATCH', `/people/${id}`, set),
   deletePerson: (id: string) => call<Saved>('DELETE', `/people/${id}`),
+  setPref: (v: { key: string; personId: string | null; pref: 'always' | 'never' | null; name: string; category: Category }) =>
+    call<Saved>('POST', '/prefs', v),
+  history: () => call<{ trips: HistoryTrip[] }>('GET', '/history'),
   trips: () => call<{ trips: TripSummary[] }>('GET', '/trips'),
-  createTrip: (trip: Omit<Trip, 'imported' | 'reviewed_at'>, items: ItemRow[]) => call<{ id: string }>('POST', '/trips', { trip, items }),
+  createTrip: (trip: Omit<Trip, 'imported' | 'reviewed_at'> & { imported?: boolean }, items: ItemRow[]) => call<{ id: string }>('POST', '/trips', { trip, items }),
   trip: (id: string) => call<TripData>('GET', `/trips/${id}`),
-  updateTrip: (id: string, set: Partial<Pick<Trip, 'name' | 'start_date' | 'end_date' | 'settings' | 'people'>>) =>
+  updateTrip: (id: string, set: Partial<Pick<Trip, 'name' | 'start_date' | 'end_date' | 'settings' | 'people'>> & { reviewed?: true }) =>
     call<Saved>('PATCH', `/trips/${id}`, set),
   deleteTrip: (id: string) => call<Saved>('DELETE', `/trips/${id}`),
   /** At most 50 at a time. Only src/sync uses this */

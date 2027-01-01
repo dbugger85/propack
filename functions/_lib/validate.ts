@@ -1,6 +1,6 @@
 // Checks everything a phone sends. Pure, so the tests use it directly
 import { AGE_GROUPS, CATEGORIES, CLIMATES, TRIP_TYPES } from '../../src/engine/types.ts'
-import type { ItemFields, ItemRow, Trip, TripSettings } from '../../src/lib/types.ts'
+import type { ItemFields, ItemRow, SavedPref, Trip, TripSettings } from '../../src/lib/types.ts'
 import { bad } from './http.ts'
 
 type Obj = Record<string, unknown>
@@ -72,6 +72,16 @@ export function settings(v: unknown): TripSettings {
     destination,
   }
 }
+/** «Always bring» / «Never suggest» for one thing and one person (null = shared). pref null takes it away */
+export function pref(v: unknown, family: Set<string>): { key: string; value: SavedPref | null } {
+  const o = obj(v)
+  const person = orNull(o.personId, familyPerson(family))
+  return {
+    key: `${text(o.key, 70)}|${person ?? ''}`,
+    value: o.pref === null ? null
+      : { pref: oneOf(o.pref, ['always', 'never'] as const), name: text(o.name, 60, 'INVALID_NAME'), category: oneOf(o.category, CATEGORIES) },
+  }
+}
 /** Ids of people coming: at least one, all from the caller's family */
 export function travellers(v: unknown, family: Set<string>): string[] {
   if (!Array.isArray(v) || v.length < 1 || v.length > 50) throw bad()
@@ -92,7 +102,7 @@ export function trip(v: unknown, family: Set<string>): Trip {
     end_date: end,
     settings: settings(o.settings),
     people: travellers(o.people, family),
-    imported: 0,
+    imported: o.imported === undefined ? 0 : bool(o.imported) ? 1 : 0,
     reviewed_at: null,
   }
 }

@@ -1,6 +1,6 @@
 # ProPack
 
-A packing list that fits your trip and your family. Pick the kind of trip, the dates and who is coming, and get a list for each person plus one for shared things.
+A packing list that fits your trip and your family. Pick the kind of trip, the dates and who is coming, and get a list for each person plus one for shared things. After a few trips it knows what your family really brings.
 
 Runs on Cloudflare Pages with one small D1 database. Login is a code by email, no passwords.
 

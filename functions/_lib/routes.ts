@@ -129,6 +129,21 @@ export const ROUTES: Route[] = [
   },
 
   {
+    method: 'POST', path: '/prefs', access: 'family',
+    run: async ({ env, body, householdId }) => {
+      const p = v.pref(body, await db.peopleIds(env.DB, householdId))
+      if (!(await db.setPref(env.DB, householdId, p.key, p.value))) throw bad()
+      return ok()
+    },
+  },
+  {
+    method: 'GET', path: '/history', access: 'family',
+    // One day extra, because the phone may be ahead of the server's clock. The app checks the date itself
+    run: async ({ env, householdId, now }) =>
+      json({ trips: await db.history(env.DB, householdId, iso(now + 86_400_000).slice(0, 10)) }),
+  },
+
+  {
     method: 'GET', path: '/trips', access: 'family',
     run: async ({ env, householdId }) => json({ trips: await db.trips(env.DB, householdId) }),
   },

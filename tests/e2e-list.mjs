@@ -1,34 +1,8 @@
-// The whole of phase 1 in a real browser at phone size. Run with npm run e2e (after npm run build).
-// Screenshots land in tests/screenshots/
+// Family, a trip, its list and the settings
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { BASE, run } from './browser.mjs'
 
-const BASE = process.env.BASE
-const shots = 'tests/screenshots'
-mkdirSync(shots, { recursive: true })
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'light' })
-const page = await context.newPage()
-page.setDefaultTimeout(8000)
-const problems = []
-page.on('dialog', (d) => { problems.push(`browser dialog: ${d.message()}`); void d.dismiss() })
-page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
-page.on('console', (m) => {
-  // 401: not logged in yet. 400: the wrong code typed on purpose
-  if (m.type() === 'error' && !/status of 40[01]/.test(m.text())) problems.push(`console: ${m.text()}`)
-})
-const shot = async (name, full = false) => {
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: `${shots}/${name}.png`, fullPage: full })
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  assert.ok(wide <= 0, `${name}: the page is ${wide} px too wide`)
-}
-const btn = (name, o = {}) => page.getByRole('button', { name, exact: true, ...o })
-const radio = (name) => page.getByRole('radio', { name, exact: true })
-const saved = () => page.waitForLoadState('networkidle')
-
-try {
+await run('list', async ({ page, context, shot, btn, radio, saved }) => {
   // Log in
   await page.goto(`${BASE}/`)
   await page.waitForURL('**/login**')
@@ -149,12 +123,4 @@ try {
   await page.getByLabel(/Type DELETE/).fill('delete')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await page.waitForURL('**/login**')
-  assert.deepEqual(problems.filter((p) => !/ERR_INTERNET_DISCONNECTED/.test(p)), [])
-  console.log('✔ browser test passed')
-} catch (e) {
-  await page.screenshot({ path: `${shots}/failed.png` })
-  console.log('✖ browser test failed at', page.url(), '\n', e, '\n', problems)
-  process.exitCode = 1
-} finally {
-  await browser.close()
-}
+})

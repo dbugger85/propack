@@ -62,6 +62,17 @@ const otherFamily = {
   'POST /people': () => expectError(call(B, 'POST', '/people', { id: A.people[2], name: 'Stolen', age_group: 'child' }), 400),
   'PATCH /people/:id': () => expectError(call(B, 'PATCH', `/people/${A.people[2]}`, { name: 'Changed' }), 404),
   'DELETE /people/:id': () => expectError(call(B, 'DELETE', `/people/${A.people[2]}`), 404),
+  'POST /prefs': async () => {
+    const p = { key: 'socks', pref: 'never', name: 'Socks', category: 'clothes' }
+    await expectError(call(B, 'POST', '/prefs', { ...p, personId: A.people[2] }), 400)
+    await ok(B, 'POST', '/prefs', { ...p, personId: null })
+  },
+  'GET /history': async () => {
+    await makeTrip(A, [item({ packed: 1 })], { start_date: '2026-02-01', end_date: '2026-02-03' }).then((t) => ok(B, 'GET', '/history').then(async (r) => {
+      assert.deepEqual(r.trips, [])
+      await ok(A, 'DELETE', `/trips/${t.id}`)
+    }))
+  },
   'GET /trips': async () => assert.deepEqual((await ok(B, 'GET', '/trips')).trips, []),
   'POST /trips': async () => {
     await expectError(call(B, 'POST', '/trips', { trip: trip(B, { people: [A.people[0]] }), items: [] }), 400)
@@ -218,6 +229,42 @@ test('items: fixed fields and nonsense are rejected, the rest goes through', asy
   assert.deepEqual(r.items, [{ ...t.items[0], packed: 1 }])
   await expectError(call(A, 'POST', `/trips/${t.id}/ops`, { ops: Array.from({ length: 51 }, () => patch(i, { packed: 1 })) }), 400)
   await expectError(call(A, 'POST', `/trips/${t.id}/ops`, { ops: [] }), 400)
+  await ok(A, 'DELETE', `/trips/${t.id}`)
+})
+
+test('always and never: set, change, take away, also with odd characters', async () => {
+  const prefs = async () => (await ok(A, 'GET', '/me')).household.prefs
+  const key = 'c:mum\'s "odd" | $.x → ☃'
+  const p = { key, personId: A.people[2], pref: 'always', name: 'Odd', category: 'other' }
+  await ok(A, 'POST', '/prefs', p)
+  await ok(A, 'POST', '/prefs', { ...p, key: 'socks', personId: null })
+  await ok(A, 'POST', '/prefs', { ...p, pref: 'never' })
+  assert.deepEqual(await prefs(), {
+    [`${key}|${A.people[2]}`]: { pref: 'never', name: 'Odd', category: 'other' }, 'socks|': { pref: 'always', name: 'Odd', category: 'other' },
+  })
+  await ok(A, 'POST', '/prefs', { ...p, pref: null })
+  await ok(A, 'POST', '/prefs', { ...p, key: 'socks', personId: null, pref: null })
+  assert.deepEqual(await prefs(), {})
+  await expectError(call(A, 'POST', '/prefs', { ...p, pref: 'sometimes' }), 400)
+})
+
+test('history: finished trips and pasted lists, without untouched «maybe»', async () => {
+  const past = { start_date: '2026-02-01', end_date: '2026-02-03' }
+  const t1 = await makeTrip(A, [
+    item({ packed: 1 }), item({ state: 'removed' }), item({ state: 'maybe', suggested: 'maybe' }), item({ state: 'maybe', suggested: 'before' }),
+  ], past)
+  const t2 = await makeTrip(A, [item({ origin: 'import' })], { imported: true, start_date: '2099-01-01', end_date: '2099-01-01' })
+  const t3 = await makeTrip(A, [item()], { start_date: '2099-01-01', end_date: '2099-01-02' })
+  const r = (await ok(A, 'GET', '/history')).trips
+  assert.deepEqual(r.map((t) => [t.id, t.items.length]), [[t2.id, 1], [t1.id, 3]])
+  for (const t of [t1, t2, t3]) await ok(A, 'DELETE', `/trips/${t.id}`)
+})
+
+test('something missed is kept for learning but is not counted as packed or unpacked', async () => {
+  const t = await makeTrip(A, [item({ packed: 1 }), item({ origin: 'review', review: 'missed', suggested: null })])
+  await ok(A, 'PATCH', `/trips/${t.id}`, { reviewed: true })
+  const s = (await ok(A, 'GET', '/trips')).trips.find((x) => x.id === t.id)
+  assert.deepEqual([s.total, s.packed, !!s.reviewed_at], [1, 1, true])
   await ok(A, 'DELETE', `/trips/${t.id}`)
 })
 

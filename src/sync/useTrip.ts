@@ -62,7 +62,7 @@ export function useTrip(tripId: string) {
   )
   const items = useMemo(() => applyOps(server?.items ?? [], queue), [server, queue])
   return {
-    trip: server?.trip ?? null, items, loadError, saveError, clearSaveError: () => setSaveError(''),
+    trip: server?.trip ?? null, items, saving: queue.length > 0, loadError, saveError, clearSaveError: () => setSaveError(''),
     addItems, patchItem, reload: load,
   }
 }

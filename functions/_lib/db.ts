@@ -2,7 +2,7 @@
 // «where» (or a trip id already checked with tripRev). Nothing here reads or changes a family's
 // data without it: that is the whole access check (docs/build.md 2.3)
 import type { AgeGroup } from '../../src/engine/types.ts'
-import type { Household, ItemFields, ItemRow, Person, Trip, TripSummary } from '../../src/lib/types.ts'
+import type { HistoryTrip, Household, ItemFields, ItemRow, Person, SavedPref, Trip, TripSummary } from '../../src/lib/types.ts'
 import { ApiError } from './http.ts'
 
 type DB = D1Database
@@ -18,10 +18,11 @@ const toTrip = <T extends TripRow>(r: T) => ({ ...r, settings: JSON.parse(r.sett
 
 export async function household(db: DB, householdId: string): Promise<{ household: Household; people: Person[] }> {
   const [h, p] = await db.batch([
-    db.prepare('select id, name from households where id = ?').bind(householdId),
+    db.prepare('select id, name, prefs from households where id = ?').bind(householdId),
     db.prepare('select id, name, age_group, email, sort from people where household_id = ? order by sort, created_at').bind(householdId),
   ])
-  return { household: h.results[0] as Household, people: p.results as Person[] }
+  const row = h.results[0] as { id: string; name: string; prefs: string }
+  return { household: { ...row, prefs: JSON.parse(row.prefs) }, people: p.results as Person[] }
 }
 
 /** Makes a family with its first person, who can log in with the email. One family per email (unique) */
@@ -54,6 +55,16 @@ export async function deleteHousehold(db: DB, householdId: string) {
     db.prepare(`delete from login_codes where email in ${emails}`).bind(householdId),
     db.prepare('delete from households where id = ?').bind(householdId),
   ])
+}
+
+/** One «always» or «never», or null to take it away. One statement, so two phones cannot overwrite each other */
+export async function setPref(db: DB, householdId: string, key: string, pref: SavedPref | null): Promise<boolean> {
+  // json_patch: a null value removes the key. The size limit keeps the row small
+  const r = await db
+    .prepare('update households set prefs = json_patch(prefs, ?1) where id = ?2 and (?3 or length(prefs) < 100000)')
+    .bind(JSON.stringify({ [key]: pref }), householdId, pref === null ? 1 : 0)
+    .run()
+  return r.meta.changes > 0
 }
 
 // ---------- people
@@ -114,14 +125,34 @@ export async function deletePerson(db: DB, householdId: string, personId: string
 export async function trips(db: DB, householdId: string): Promise<TripSummary[]> {
   const r = await db
     .prepare(
-      `select ${TRIP_COLS}, coalesce(sum(i.state = 'list'), 0) as total,
-              coalesce(sum(i.state = 'list' and i.packed = 1), 0) as packed
+      `select ${TRIP_COLS}, coalesce(sum(i.state = 'list' and i.origin <> 'review'), 0) as total,
+              coalesce(sum(i.state = 'list' and i.origin <> 'review' and i.packed = 1), 0) as packed
        from trips t left join items i on i.trip_id = t.id
        where t.household_id = ? group by t.id order by t.start_date, t.created_at`,
     )
     .bind(householdId)
     .all<TripRow & { total: number; packed: number }>()
   return r.results.map(toTrip)
+}
+
+/** Finished trips and pasted lists, newest first, for learning. `before`: the day after today. Untouched
+ *  «Maybe» items teach nothing and are left out, except those offered as «You brought this before» */
+export async function history(db: DB, householdId: string, before: string): Promise<HistoryTrip[]> {
+  const pick = `select id, trip_type, end_date, imported from trips
+    where household_id = ?1 and (imported = 1 or end_date < ?2) order by end_date desc, id desc limit 60`
+  const [t, i] = await db.batch([
+    db.prepare(pick).bind(householdId, before),
+    db
+      .prepare(
+        `select trip_id, item_key, person_id, name, category, qty, rule_qty, state, review, packed from items
+         where trip_id in (select id from (${pick})) and (state <> 'maybe' or suggested = 'before' or review is not null)
+         order by created_at, rowid`,
+      )
+      .bind(householdId, before),
+  ])
+  const trips = new Map((t.results as Omit<HistoryTrip, 'items'>[]).map((r) => [r.id, { ...r, items: [] as HistoryTrip['items'] }]))
+  for (const { trip_id, ...row } of i.results as (HistoryTrip['items'][number] & { trip_id: string })[]) trips.get(trip_id)?.items.push(row)
+  return [...trips.values()]
 }
 
 /** The access check for everything about one trip: null when it is not this family's */

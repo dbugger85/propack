@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router'
 import { Chips } from '../components/Chips'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
 import { Button, Card, ErrorBox, Field, Input, Page, TopBar } from '../components/ui'
-import { STARTER } from '../engine/starter'
-import { suggest } from '../engine/suggest'
 import type { Climate, TripType } from '../engine/types'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -12,6 +10,7 @@ import { errorText } from '../lib/errors'
 import { addDays, shortDate, today } from '../lib/format'
 import { newId } from '../lib/id'
 import { options, TRIP_TYPE_LABEL } from '../lib/labels'
+import { suggestFor } from '../lib/learning'
 import { fromSuggestion, tripInput } from '../lib/makeItems'
 import type { ItemRow, TripSettings } from '../lib/types'
 
@@ -27,7 +26,7 @@ function autoName(type: TripType | null, start: string) {
 
 export default function NewTripPage() {
   const go = useNavigate()
-  const { people } = useAuth()
+  const { people, household } = useAuth()
   const [type, setType] = useState<TripType | null>(null)
   const [start, setStart] = useState(nextFriday)
   const [end, setEnd] = useState(() => addDays(nextFriday(), 2))
@@ -47,14 +46,16 @@ export default function NewTripPage() {
   const ready = type && start && end && end >= start && coming.length > 0 && name.trim()
 
   async function make() {
-    if (!type) return
+    if (!type || !household) return
     setBusy(true)
     setError('')
     const t = { name: name.trim(), trip_type: type, start_date: start, end_date: end, settings, people: coming.map((p) => p.id) }
     const key = JSON.stringify(t)
-    if (last.current?.key !== key)
-      last.current = { key, trip: { id: newId(), ...t }, items: suggest(tripInput(t, coming), STARTER, [], []).map(fromSuggestion) }
     try {
+      if (last.current?.key !== key) {
+        const past = (await api.history()).trips
+        last.current = { key, trip: { id: newId(), ...t }, items: suggestFor(tripInput(t, coming), past, household).map(fromSuggestion) }
+      }
       const { id } = await api.createTrip(last.current.trip, last.current.items)
       void go(`/trip/${id}`, { replace: true })
     } catch (e) {

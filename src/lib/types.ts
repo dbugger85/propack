@@ -8,9 +8,16 @@ export interface Person {
   email: string | null
   sort: number
 }
+export interface SavedPref {
+  pref: 'always' | 'never'
+  name: string
+  category: Category
+}
 export interface Household {
   id: string
   name: string
+  /** «item key|person id» (no id for shared) → the family's own choice */
+  prefs: Record<string, SavedPref>
 }
 export interface TripSettings {
   climate: Climate
@@ -56,6 +63,14 @@ export interface ItemRow extends ItemFields {
   origin: 'rule' | 'learned' | 'manual' | 'import' | 'review'
   /** JSON of Reason */
   reason: string | null
+}
+/** What learning needs from a past trip */
+export interface HistoryTrip {
+  id: string
+  trip_type: TripType
+  end_date: string
+  imported: 0 | 1
+  items: Pick<ItemRow, 'item_key' | 'person_id' | 'name' | 'category' | 'qty' | 'rule_qty' | 'state' | 'review' | 'packed'>[]
 }
 export type Op =
   | { opId: string; tripId: string; kind: 'insert'; row: ItemRow }

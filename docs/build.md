@@ -1,6 +1,6 @@
 # ProPack: build plan
 
-Written 2027-01-01 from `plan.md`. Status: **phase 1 built 2027-01-01**, the rest is plan
+Written 2027-01-01 from `plan.md`. Status: **phases 1 and 2 built 2027-01-01**, the rest is plan
 
 **For the Claude session that builds this:** build one phase at a time (section 8), in order, and stop after each phase so the owner can check its "done when". Read section 1 and the sections your phase points to. Where this document and `plan.md` disagree, this document wins; the differences are listed in section 10. Never read or copy from `private/` folders, `.env` / `.dev.vars` files or backups in the other projects. Ask the owner before creating accounts or databases, deploying or pushing.
 

@@ -9,11 +9,13 @@ import { ItemSheet } from '../components/ItemSheet'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Loading, Notice, Page, TopBar } from '../components/ui'
 import { normalise } from '../engine/keys'
+import { pairKey } from '../engine/learn'
+import { parseReason, reasonText } from '../engine/reasons'
 import { CATEGORIES } from '../engine/types'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
-import { dateRange } from '../lib/format'
+import { dateRange, today } from '../lib/format'
 import { CATEGORY_LABEL } from '../lib/labels'
 import { fromTyped } from '../lib/makeItems'
 import type { ItemRow } from '../lib/types'
@@ -29,7 +31,7 @@ export default function TripPage() {
 function TripView({ id }: { id: string }) {
   const go = useNavigate()
   const ask = useConfirm()
-  const { people } = useAuth()
+  const { people, household, refresh } = useAuth()
   const { trip, items, loadError, saveError, addItems, patchItem, reload } = useTrip(id)
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState('')
@@ -63,10 +65,13 @@ function TripView({ id }: { id: string }) {
     return <Loading title="" back="/" />
   }
 
-  const on = items.filter((i) => i.state === 'list')
+  // Things added in the review after the trip were never on the list
+  const on = items.filter((i) => i.state === 'list' && i.origin !== 'review')
   const shown = sections.filter((s) => filter === 'all' || filter === (s.id ?? SHARED))
   const visible = (i: ItemRow) => filter === 'all' || filter === (i.person_id ?? SHARED)
-  const maybe = items.filter((i) => i.state === 'maybe' && visible(i))
+  const why = (i: ItemRow) => reasonText(parseReason(i.reason), trip.trip_type)
+  const before = items.filter((i) => i.state === 'maybe' && i.suggested === 'before' && visible(i))
+  const maybe = items.filter((i) => i.state === 'maybe' && i.suggested !== 'before' && i.origin !== 'review' && visible(i))
   const removed = items.filter((i) => i.state === 'removed' && visible(i))
   const open = items.find((i) => i.id === openId)
   const nameOf = (i: ItemRow) => people.find((p) => p.id === i.person_id)?.name ?? 'Shared'
@@ -80,6 +85,16 @@ function TripView({ id }: { id: string }) {
     const old = same.find((i) => i.state !== 'list' && i.item_key === row.item_key)
     if (old) patchItem(old.id, { state: 'list', name: row.name })
     else addItems([row])
+  }
+  async function setPref(i: ItemRow, pref: 'always' | 'never' | null) {
+    setError('')
+    try {
+      await api.setPref({ key: i.item_key, personId: i.person_id, pref, name: i.name, category: i.category })
+      await refresh()
+    } catch (e) {
+      setOpenId('') // the message is on the page behind
+      setError(errorText(e))
+    }
   }
   function remove(i: ItemRow) {
     setOpenId('')
@@ -113,6 +128,7 @@ function TripView({ id }: { id: string }) {
           label="Show" options={[{ value: 'all', label: 'Everyone' }, ...sections.map((s) => ({ value: s.id ?? SHARED, label: s.name }))]}
           isOn={(v) => v === filter} onTap={setFilter}
         />
+        <Fold title="You brought this before" startOpen rows={before} button="Add" why={why} nameOf={filter === 'all' ? nameOf : undefined} onTap={(i) => patchItem(i.id, { state: 'list' })} />
         {shown.map((s) => {
           const mine = on.filter((i) => i.person_id === s.id)
           return (
@@ -144,7 +160,9 @@ function TripView({ id }: { id: string }) {
 
       {open && (
         <ItemSheet
-          key={open.id} item={open} people={people.filter((p) => sections.some((s) => s.id === p.id))} onClose={() => setOpenId('')}
+          key={open.id} item={open} reason={why(open)}
+          pref={household?.prefs[pairKey(open.item_key, open.person_id)]?.pref} onPref={(p) => setPref(open, p)}
+          people={people.filter((p) => sections.some((s) => s.id === p.id))} onClose={() => setOpenId('')}
           onChange={(set) => patchItem(open.id, set)} onRemove={() => remove(open)}
         />
       )}
@@ -152,6 +170,7 @@ function TripView({ id }: { id: string }) {
         <Sheet title={trip.name} onClose={() => setMenu(false)}>
           <div className="grid gap-2">
             <Button variant="secondary" onClick={() => void go(`/trip/${id}/edit`)}>Edit trip</Button>
+            {trip.start_date <= today() && <Button variant="secondary" onClick={() => void go(`/trip/${id}/review`)}>After the trip</Button>}
             <Button variant="danger" onClick={() => void deleteTrip()}>Delete trip</Button>
           </div>
         </Sheet>
@@ -171,15 +190,18 @@ function TripView({ id }: { id: string }) {
 }
 
 /** A folded list with one button per row: «Maybe» and «Removed» */
-function Fold({ title, rows, button, nameOf, onTap }: {
+function Fold({ title, rows, button, startOpen = false, why, nameOf, onTap }: {
   title: string
   rows: ItemRow[]
   button: string
+  startOpen?: boolean
+  /** A small line under each row */
+  why?: (i: ItemRow) => string
   /** Shows who it is for, when several people's items are mixed */
   nameOf?: (i: ItemRow) => string
   onTap: (i: ItemRow) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   if (!rows.length) return null
   const groups = nameOf ? [...new Set(rows.map(nameOf))] : [null]
   return (
@@ -194,7 +216,7 @@ function Fold({ title, rows, button, nameOf, onTap }: {
           <ul className="divide-y divide-line/70">
             {rows.filter((i) => !nameOf || nameOf(i) === g).map((i) => (
               <li key={i.id} className="flex min-h-12 items-center justify-between gap-3">
-                <span className="min-w-0 break-words">{i.name}{i.qty > 1 && ` × ${i.qty}`}</span>
+                <span className="min-w-0 break-words">{i.name}{i.qty > 1 && ` × ${i.qty}`}{why && <span className="block text-sm text-muted">{why(i)}</span>}</span>
                 <button type="button" aria-label={`${button} ${i.name}`} onClick={() => onTap(i)} className="min-h-11 shrink-0 px-3 font-semibold text-brand">{button}</button>
               </li>
             ))}

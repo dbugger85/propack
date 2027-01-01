@@ -1,6 +1,6 @@
 # ProPack (working name): plan
 
-Written 2027-01-01. Status: **phase 1 built 2027-01-01**
+Written 2027-01-01. Status: **phases 1 and 2 built 2027-01-01**
 
 > `build.md` is the detailed plan and wins where the two differ. Most important change: it uses **Cloudflare instead of Supabase**, so section 5 and the Supabase rows in section 4 no longer apply
 

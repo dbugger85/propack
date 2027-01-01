@@ -1,8 +1,8 @@
 # ProPack – notes for Claude
 
-Family packing lists: pick the kind of trip and who is coming, get a list that fits, tick it off. Later: it learns from past trips, and a partner shares the list. Phone first, English only.
+Family packing lists: pick the kind of trip and who is coming, get a list that fits, tick it off. It learns from past trips. Later: a partner shares the list. Phone first, English only.
 
-**Status:** phase 1 built 2027-01-01 (one person, laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 2, learning. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
+**Status:** phases 1 and 2 built 2027-01-01 (one person, learning from past trips; laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 3, the partner, live updates, offline. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
 
 **Owner:** a beginner who builds with Claude. Explain in plain language. Ask before creating accounts or databases, deploying, committing or pushing.
 
@@ -20,6 +20,8 @@ Family packing lists: pick the kind of trip and who is coming, get a list that f
 - **Access rule:** all SQL about a family is in `functions/_lib/db.ts` and every function takes `householdId` and uses it in the `where`. A new route must get an «another family» case in `tests/api.test.mjs`, or that test fails
 - Login codes are made to expire, never deleted early: the limits (per address, network, day) count the rows
 - `src/engine/`: pure suggestion rules and the starter list (`starter.ts`). Never rename or reuse a starter key. `tests/starter.test.ts` keeps lists short: move things to `maybe(...)` rather than raising the limits
+- Learning (`src/engine/learn.ts`) is worked out from finished trips each time a list is made, never saved as counters. Only «Always bring» / «Never suggest» are saved (`households.prefs`). `/history` leaves out untouched «Maybe» items on purpose: they teach nothing
+- Items added in the review («missed») have `origin: 'review'` and are not counted or shown on the trip's list. Pasted old lists are trips with `imported = 1`, shown under Settings only
 - `src/sync/`: the only code that reads or writes a trip's items. Pages use `useTrip()`. The screen shows `applyOps(server copy, changes not confirmed)`. Items are never deleted, only `state: 'removed'`. Phase 3 replaces the inside of `useTrip`
 - No `lazy()` pages (needed for offline in phase 3). Files used by both node tests and the app import with `.ts` endings
 - Icons: `public/icons/icon.svg` (rounded) and `icon-square.svg`, PNGs made with `rsvg-convert` as in ProDugnad; the small `public/logo.svg` is a simpler drawing
