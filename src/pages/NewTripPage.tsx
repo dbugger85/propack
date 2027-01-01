@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Chips } from '../components/Chips'
+import { OfflineNote } from '../components/SyncLine'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
 import { Button, Card, ErrorBox, Field, Input, Page, TopBar } from '../components/ui'
 import { PlaceField, PlaceWeather, useForecast } from '../components/Weather'
@@ -14,6 +15,7 @@ import { options, TRIP_TYPE_LABEL } from '../lib/labels'
 import { suggestFor } from '../lib/learning'
 import { fromSuggestion, tripInput } from '../lib/makeItems'
 import type { ItemRow, TripSettings } from '../lib/types'
+import { useSync } from '../sync/SyncProvider'
 import { autoClimate } from '../lib/weather'
 
 const nextFriday = () => {
@@ -27,6 +29,7 @@ function autoName(type: TripType | null, start: string) {
 
 export default function NewTripPage() {
   const go = useNavigate()
+  const sync = useSync()
   const { people, household } = useAuth()
   const [type, setType] = useState<TripType | null>(null)
   const [start, setStart] = useState(nextFriday)
@@ -61,6 +64,7 @@ export default function NewTripPage() {
         last.current = { key, trip: { id: newId(), ...t }, items: suggestFor(tripInput(t, coming), past, household).map(fromSuggestion) }
       }
       const { id } = await api.createTrip(last.current.trip, last.current.items)
+      sync?.listChanged()
       void go(`/trip/${id}`, { replace: true })
     } catch (e) {
       setError(errorText(e))
@@ -71,6 +75,7 @@ export default function NewTripPage() {
     <>
       <TopBar title="New trip" back="/" />
       <Page>
+        <OfflineNote />
         <Card className="space-y-3">
           <h2 className="font-semibold">What kind of trip?</h2>
           <Chips

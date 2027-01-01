@@ -1,18 +1,17 @@
-// The only way pages read and change a trip's items. Changes are sent at once, and while the page is on
-// screen it asks for news every 4 seconds. Phase 3c adds the saved queue and offline inside tripSync.ts
+// The only way pages read and change a trip's items. Everything works without internet: the phone keeps
+// the trip and the changes (sync.ts). While the page is on screen it asks for news every 4 seconds
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { errorText } from '../lib/errors'
 import { newId } from '../lib/id'
 import type { ItemFields, ItemRow } from '../lib/types'
 import { applyOps } from './ops'
-import { createTripSync } from './tripSync'
+import { useSync, useSyncState } from './SyncProvider'
 
-/** Pages that use it are made anew for each trip (key={id}), or stay on one trip */
+/** Only inside RequireFamily */
 export function useTrip(tripId: string) {
-  const sync = useMemo(() => createTripSync(tripId, api, errorText), [tripId])
-  const { server, queue, loadError, saveError, loggedOut } = useSyncExternalStore(sync.subscribe, sync.get)
+  const sync = useSync()!
+  const { server, loadError } = useSyncExternalStore(sync.subscribe, () => sync.trip(tripId))
+  const { queue: all } = useSyncState()
   const { people, refresh } = useAuth()
 
   useEffect(() => {
@@ -20,9 +19,9 @@ export function useTrip(tripId: string) {
     let on = true
     async function round() {
       clearTimeout(timer)
-      await sync.poll()
+      await sync.poll(tripId)
       clearTimeout(timer)
-      const wait = sync.wait()
+      const wait = sync.wait(tripId)
       if (on && wait !== null && document.visibilityState === 'visible') timer = setTimeout(() => void round(), wait)
     }
     const wake = () => {
@@ -38,10 +37,8 @@ export function useTrip(tripId: string) {
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('online', wake)
     }
-  }, [sync])
+  }, [sync, tripId])
 
-  // The login was removed or has ended: this sends the user to the login page
-  useEffect(() => { if (loggedOut) void refresh() }, [loggedOut, refresh])
   // A name we have not heard of: someone was just added to the family. Asked once for each new set of names
   const unknown = [...new Set([...(server?.trip.people ?? []), ...(server?.items ?? []).flatMap((i) => [i.person_id, i.packer_id])])]
     .filter((p) => p && !people.some((x) => x.id === p)).sort().join()
@@ -53,6 +50,8 @@ export function useTrip(tripId: string) {
     [sync, tripId],
   )
   const patchItem = useCallback((id: string, set: Partial<ItemFields>) => patchMany([id], set), [patchMany])
+  const reload = useCallback(() => sync.reload(tripId), [sync, tripId])
+  const queue = useMemo(() => all.filter((o) => o.tripId === tripId), [all, tripId])
   const items = useMemo(() => applyOps(server?.items ?? [], queue), [server, queue])
-  return { trip: server?.trip ?? null, items, saving: queue.length > 0, loadError, saveError, addItems, patchItem, patchMany, reload: sync.poll }
+  return { trip: server?.trip ?? null, items, saving: queue.length > 0, loadError, addItems, patchItem, patchMany, reload, listChanged: sync.listChanged }
 }

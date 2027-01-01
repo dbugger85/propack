@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { RequireFamily } from './components/Guards'
 import { Notice, Page } from './components/ui'
 import { AuthProvider } from './lib/auth'
+import { SyncProvider } from './sync/SyncProvider'
 import EditTripPage from './pages/EditTripPage'
 import FamilyPage from './pages/FamilyPage'
 import HomePage from './pages/HomePage'
@@ -23,26 +24,28 @@ const family = (page: ReactNode) => <RequireFamily>{page}</RequireFamily>
 export default function App() {
   return (
     <AuthProvider>
-      <ConfirmProvider>
-        <BrowserRouter>
-          <ErrorBoundary>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/join/:code" element={<JoinPage />} />
-              <Route path="/welcome" element={<WelcomePage />} />
-              <Route path="/" element={family(<HomePage />)} />
-              <Route path="/new" element={family(<NewTripPage />)} />
-              <Route path="/trip/:id" element={family(<TripPage />)} />
-              <Route path="/trip/:id/edit" element={family(<EditTripPage />)} />
-              <Route path="/trip/:id/review" element={family(<ReviewPage />)} />
-              <Route path="/import" element={family(<ImportPage />)} />
-              <Route path="/family" element={family(<FamilyPage />)} />
-              <Route path="/settings" element={family(<SettingsPage />)} />
-              <Route path="*" element={<Page><Notice>This page does not exist</Notice><Link to="/" className="text-brand underline">Go to your trips</Link></Page>} />
-            </Routes>
-          </ErrorBoundary>
-        </BrowserRouter>
-      </ConfirmProvider>
+      <SyncProvider>
+        <ConfirmProvider>
+          <BrowserRouter>
+            <ErrorBoundary>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/join/:code" element={<JoinPage />} />
+                <Route path="/welcome" element={<WelcomePage />} />
+                <Route path="/" element={family(<HomePage />)} />
+                <Route path="/new" element={family(<NewTripPage />)} />
+                <Route path="/trip/:id" element={family(<TripPage />)} />
+                <Route path="/trip/:id/edit" element={family(<EditTripPage />)} />
+                <Route path="/trip/:id/review" element={family(<ReviewPage />)} />
+                <Route path="/import" element={family(<ImportPage />)} />
+                <Route path="/family" element={family(<FamilyPage />)} />
+                <Route path="/settings" element={family(<SettingsPage />)} />
+                <Route path="*" element={<Page><Notice>This page does not exist</Notice><Link to="/" className="text-brand underline">Go to your trips</Link></Page>} />
+              </Routes>
+            </ErrorBoundary>
+          </BrowserRouter>
+        </ConfirmProvider>
+      </SyncProvider>
     </AuthProvider>
   )
 }

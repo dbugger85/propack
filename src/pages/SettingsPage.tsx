@@ -1,17 +1,21 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useConfirm } from '../components/Confirm'
+import { InstallCard } from '../components/InstallCard'
+import { OfflineNote } from '../components/SyncLine'
 import { Button, Card, ErrorBox, Page, TopBar } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { errorText } from '../lib/errors'
 import { toPrefs } from '../lib/learning'
+import { useSyncState } from '../sync/SyncProvider'
 
 export default function SettingsPage() {
   const go = useNavigate()
   const { email, logOut, forget, household, people, refresh } = useAuth()
   const ask = useConfirm()
   const [error, setError] = useState('')
+  const unsent = useSyncState().queue.length
 
   async function run(action: () => Promise<unknown>) {
     setError('')
@@ -30,11 +34,17 @@ export default function SettingsPage() {
     })
     if (yes) await run(async () => { await api.deleteHousehold(); forget() })
   }
+  async function leave() {
+    const what = unsent === 1 ? '1 change is not sent yet. Log out anyway? It will be lost' : `${unsent} changes are not sent yet. Log out anyway? They will be lost`
+    if (!unsent || (await ask(what, { confirm: 'Log out', danger: true }))) await logOut()
+  }
   return (
     <>
       <TopBar title="Settings" back="/" />
       <Page>
+        <OfflineNote />
         <ErrorBox>{error}</ErrorBox>
+        <InstallCard />
         <Card className="space-y-3">
           <h2 className="font-semibold">Paste an old list</h2>
           <p className="text-sm text-muted">The app learns what you bring from packing lists you already have</p>
@@ -60,7 +70,7 @@ export default function SettingsPage() {
         )}
         <Card className="space-y-3">
           <p>Logged in as <strong className="break-all">{email}</strong></p>
-          <Button variant="secondary" className="w-full" onClick={() => void run(logOut)}>Log out</Button>
+          <Button variant="secondary" className="w-full" onClick={() => void leave()}>Log out</Button>
         </Card>
         <Card className="space-y-3">
           <h2 className="font-semibold">Delete everything</h2>

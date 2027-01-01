@@ -14,7 +14,7 @@ const NEW = 'new'
 /** The family link. Opening it changes nothing (chat apps open links to check them); only «Join» does */
 export default function JoinPage() {
   const { code = '' } = useParams()
-  const { status, needsLogin, email, household, accept, refresh } = useAuth()
+  const { status, needsLogin, checking, email, household, accept, refresh } = useAuth()
   const go = useNavigate()
   const [preview, setPreview] = useState<InvitePreview | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -30,7 +30,7 @@ export default function JoinPage() {
     return () => { on = false }
   }, [loggedIn, code])
 
-  if (status === 'loading') return <Loading />
+  if (status === 'loading' || (status === 'known' && checking)) return <Loading />
   if (status === 'known' && !needsLogin) return <NoInternet retry={() => void refresh()} />
   if (preview?.member && household) return <Navigate to="/" replace />
 

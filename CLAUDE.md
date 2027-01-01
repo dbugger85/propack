@@ -2,7 +2,7 @@
 
 Family packing lists: pick the kind of trip and who is coming, get a list that fits, tick it off. It learns from past trips, and a partner shares the list. Phone first, English only.
 
-**Status:** phases 1 and 2, steps 1–2 of phase 3 (family link, «Mine», who packs, live updates) and the weather forecast built 2027-01-01 (laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 3 step 3, offline. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
+**Status:** phases 1, 2 and 3 (list, learning, partner, live updates, offline, installable) and the weather forecast built 2027-01-01 (laptop only). Public repo `dbugger85/propack`. Not deployed, no live database. Next: phase 4, going live. Read `docs/build.md` (the plan; wins over `docs/plan.md`) before larger changes, build one phase at a time and stop for the owner's check.
 
 **Owner:** a beginner who builds with Claude. Explain in plain language. Ask before creating accounts or databases, deploying, committing or pushing.
 
@@ -24,7 +24,12 @@ Family packing lists: pick the kind of trip and who is coming, get a list that f
 - Items added in the review («missed») have `origin: 'review'` and are not counted or shown on the trip's list. Pasted old lists are trips with `imported = 1`, shown under Settings only
 - Weather (`src/lib/weather.ts`, `components/Weather.tsx`): the phone asks Open-Meteo directly, no key, only place and dates are sent, only after «Get the weather forecast» is tapped. Needs the credit link, and its two hosts in `public/_headers`. Free for non-commercial use only. The user's own Warm/Mild/Cold wins; ski is always Cold to start with. Browser tests use a made-up service; `LIVE_WEATHER=1` asks the real one
 - The family link (`/join/:code`) changes nothing until «Join» is tapped, because chat apps open links by themselves
-- `src/sync/`: the only code that reads or writes a trip's items. Pages use `useTrip()`. The screen shows `applyOps(server copy, changes not confirmed)`. Items are never deleted, only `state: 'removed'`. Live: `tripSync.ts` (no browser code, tested with a fake server in `tests/sync.test.ts`) asks for news every 4 s while the page is on screen. After our own save, `rev` moves on only when nobody else's change lies in between; never simply take the server's number, or a partner's change is lost. Step 3 (saved queue, offline) goes inside it
-- No `lazy()` pages (needed for offline in phase 3). Files used by both node tests and the app import with `.ts` endings
+- `src/sync/`: the only code that reads or writes a trip's items. Pages use `useTrip()`. The screen shows `applyOps(server copy, changes not confirmed)`. Items are never deleted, only `state: 'removed'`
+- `src/sync/sync.ts` (no browser code; `tests/sync.test.ts` drives it with a fake server, store and clock): a change is stored on the phone first and leaves the queue only when the server has it. Asks for news every 4 s while a trip is on screen. After our own save, `rev` moves on only when nobody else's change lies in between; never simply take the server's number, or a partner's change is lost
+- Pages show the phone's saved copy first. After changing a trip itself (not its items), call `listChanged()` and, if it stays on screen, `reload()`, or the old version flashes up
+- Stored on the phone: `propack:<email>:…` through `src/lib/saved.ts` (raise `V` when a shape changes). Logging out, another user or another family clears it. An answer that is not from our own server (hotel Wi-Fi page) counts as «offline», never as «deleted» (`api.ts`)
+- Offline copy of the app: `src/sw.template.js`, filled in by `scripts/make-sw.mjs` in `npm run build`. Never touches `/api`. Not in `npm run dev`: while dev runs, the built app is on http://localhost:8788. Browser tests block it unless `newPhone({ offlineCopy: true })`
+- Installing: `src/lib/install.ts`, `InstallCard` (front page, can be put away; Settings). Needs https or localhost
+- No `lazy()` pages (the offline copy must hold the whole app). Files used by both node tests and the app import with `.ts` endings
 - Icons: `public/icons/icon.svg` (rounded) and `icon-square.svg`, PNGs made with `rsvg-convert` as in ProDugnad; the small `public/logo.svg` is a simpler drawing
 - `wrangler pages dev` ignores `--env-file`; `scripts/local.mjs` passes settings with `-b`

@@ -13,20 +13,25 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
   let res: Response
+  const text = JSON.stringify(body ?? {})
   try {
     res = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
+      ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json' }, body: text }),
+      // Lets a small save finish when the phone is put away. Browsers refuse it for large ones
+      keepalive: keepalive && text.length < 30_000,
       signal: AbortSignal.timeout(15_000),
     })
   } catch {
     throw new ApiError(0, 'OFFLINE')
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok || data === null) throw new ApiError(res.ok ? 502 : res.status, data?.error ?? 'SERVER_ERROR')
+  // Not our server talking (a hotel's login page, or Cloudflare itself): never take its «404» as «deleted»
+  if (res.ok ? data === null : typeof data?.error !== 'string') throw new ApiError(502, 'SERVER_ERROR')
+  if (!res.ok) throw new ApiError(res.status, data.error)
   return data as T
 }
 
@@ -57,5 +62,5 @@ export const api = {
     call<Saved>('PATCH', `/trips/${id}`, set),
   deleteTrip: (id: string) => call<Saved>('DELETE', `/trips/${id}`),
   /** At most 50 at a time. Only src/sync uses this */
-  ops: (tripId: string, ops: Op[]) => call<OpsResult>('POST', `/trips/${tripId}/ops`, { ops }),
+  ops: (tripId: string, ops: Op[]) => call<OpsResult>('POST', `/trips/${tripId}/ops`, { ops }, true),
 }

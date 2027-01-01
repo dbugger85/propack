@@ -1,35 +1,58 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { PackedProgress } from '../components/CheckRow'
+import { InstallCard } from '../components/InstallCard'
 import { NoInternet } from '../components/Guards'
 import { ThemeButton } from '../components/ThemeButton'
-import { Brand, Button, Card, Loading, Page } from '../components/ui'
+import { Brand, Button, Card, Loading, Notice, Page } from '../components/ui'
 import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { addDays, dateRange, today } from '../lib/format'
 import { TRIP_TYPE_LABEL } from '../lib/labels'
+import { savedFor } from '../lib/saved'
 import type { TripSummary } from '../lib/types'
+import { useSync, useSyncState } from '../sync/SyncProvider'
 
 export default function HomePage() {
   const go = useNavigate()
-  const [trips, setTrips] = useState<TripSummary[] | null>(null)
+  const { email } = useAuth()
+  const sync = useSync()
+  useSyncState() // unsent ticks are counted in below
+  const [trips, setTrips] = useState(() => savedFor(email).read<TripSummary[]>('trips'))
+  /** From last time; the new one is on its way */
+  const [old, setOld] = useState(true)
   const [failed, setFailed] = useState(false)
   const load = useCallback(async () => {
     try {
-      setTrips((await api.trips()).trips)
+      const { trips } = await api.trips()
+      setTrips(trips)
+      setOld(false)
       setFailed(false)
+      savedFor(email).write('trips', trips)
+      sync?.tidy(trips, addDays(today(), -30))
     } catch {
       setFailed(true)
     }
-  }, [])
+  }, [email, sync])
   useEffect(() => {
     void load()
     const onShow = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', onShow)
-    return () => document.removeEventListener('visibilitychange', onShow)
+    window.addEventListener('online', onShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onShow)
+      window.removeEventListener('online', onShow)
+    }
   }, [load])
 
+  useEffect(() => {
+    if (!failed) return
+    const t = setInterval(() => void load(), 15_000)
+    return () => clearInterval(t)
+  }, [failed, load])
+
   const now = today()
-  const real = trips?.filter((t) => !t.imported) ?? [] // pasted old lists live under Settings
+  const real = trips?.filter((t) => !t.imported).map((t) => sync?.counted(t, old) ?? t) ?? [] // pasted old lists live under Settings
   const coming = real.filter((t) => t.end_date >= now)
   const earlier = real.filter((t) => t.end_date < now).reverse()
   // Asked once, for a trip that was really packed for, while it is still remembered
@@ -48,7 +71,8 @@ export default function HomePage() {
       </header>
       {!trips ? (failed ? <NoInternet retry={() => void load()} /> : <Loading />) : (
         <Page>
-          <Button className="w-full" onClick={() => void go('/new')}>New trip</Button>
+          {failed && <Notice>Offline. Trips you have opened on this phone still work</Notice>}
+          <Button className="w-full" disabled={failed} onClick={() => void go('/new')}>{failed ? 'New trip needs internet' : 'New trip'}</Button>
           {!real.length && <p className="py-6 text-center text-muted">No trips yet. Make your first list in a minute</p>}
           {ask && (
             <Link to={`/trip/${ask.id}/review`} className="block">
@@ -59,6 +83,7 @@ export default function HomePage() {
               </Card>
             </Link>
           )}
+          {real.length > 0 && <InstallCard canHide />}
           {coming.length > 0 && <TripList title="Coming up" trips={coming} />}
           {earlier.length > 0 && <TripList title="Earlier" trips={earlier} />}
         </Page>

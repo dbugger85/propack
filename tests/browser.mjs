@@ -19,8 +19,8 @@ export async function run(name, test) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium' })
   const problems = []
   /** A phone of its own, with its own login */
-  const newPhone = async () => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'light' })
+  const newPhone = async ({ offlineCopy = false } = {}) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'light', serviceWorkers: offlineCopy ? 'allow' : 'block' })
     // The tests never ask the real weather service, unless told to: LIVE_WEATHER=1
     if (!process.env.LIVE_WEATHER) await context.route(/open-meteo\.com/, (r) => r.fulfill({ json: weather(new URL(r.request().url())) }))
     const page = await context.newPage()

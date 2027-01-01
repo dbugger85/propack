@@ -1,6 +1,6 @@
 # ProPack: build plan
 
-Written 2027-01-01 from `plan.md`. Status: **phases 1 and 2, phase 3 steps 1–2 and the weather built 2027-01-01**, the rest is plan
+Written 2027-01-01 from `plan.md`. Status: **phases 1, 2 and 3 and the weather built 2027-01-01**, the rest is plan
 
 **For the Claude session that builds this:** build one phase at a time (section 8), in order, and stop after each phase so the owner can check its "done when". Read section 1 and the sections your phase points to. Where this document and `plan.md` disagree, this document wins; the differences are listed in section 10. Never read or copy from `private/` folders, `.env` / `.dev.vars` files or backups in the other projects. Ask the owner before creating accounts or databases, deploying or pushing.
 
@@ -863,12 +863,12 @@ Three parts. Stop for a check after each.
 
 *Done when:* the owner's partner opens the family link on their own phone (home Wi-Fi), logs in with a second address, picks themselves and sees the trips; items can be given to each other; after «Make a new link» the old link shows «This link does not work».
 
-**3b Live** (built 2027-01-01; `src/sync/tripSync.ts`. Until 3c, a change that cannot be sent is dropped with a message)
+**3b Live** (built 2027-01-01; now in `src/sync/sync.ts`)
 1. `sync.ts`: `poll()` with the `minRev` rule and its triggers (5.5)
 
 *Done when:* two phones on the same trip show each other's ticks and new items within about 5 seconds.
 
-**3c Offline**
+**3c Offline** (built 2027-01-01, with «Install the app» at the owner's wish. As built: an ended login goes to the login page, which says how many changes wait, instead of a bar on the list; no «Saving…» text, since it would blink at every tick; the service worker saves the page as `/`, because Cloudflare redirects `/index.html`)
 1. The queue and caches on `localStorage`, `flush()` with the result table (5.2, 5.3); `sync.test.ts`
 2. Status line; the `known` state end to end; log-out rules (5.7)
 3. `sw.template.js`, `make-sw.mjs`, the cache lines in `_headers`, registration

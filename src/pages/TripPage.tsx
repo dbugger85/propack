@@ -9,6 +9,7 @@ import { ItemSheet } from '../components/ItemSheet'
 import { PackerChips } from '../components/PackerChips'
 import { Sheet } from '../components/Sheet'
 import { ForecastLine, useForecast } from '../components/Weather'
+import { SyncLine } from '../components/SyncLine'
 import { Button, Card, ErrorBox, Loading, Notice, Page, TopBar } from '../components/ui'
 import { normalise } from '../engine/keys'
 import { pairKey } from '../engine/learn'
@@ -35,7 +36,7 @@ function TripView({ id }: { id: string }) {
   const go = useNavigate()
   const ask = useConfirm()
   const { people, me, household, refresh } = useAuth()
-  const { trip, items, loadError, saveError, addItems, patchItem, patchMany, reload } = useTrip(id)
+  const { trip, items, loadError, addItems, patchItem, patchMany, reload, listChanged } = useTrip(id)
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState('')
   const [menu, setMenu] = useState(false)
@@ -67,7 +68,7 @@ function TripView({ id }: { id: string }) {
           <Page><Notice>This trip is no longer available</Notice><Link to="/" className="text-brand underline">Go to your trips</Link></Page>
         </>
       )
-    if (loadError) return <><TopBar title="Trip" back="/" /><NoInternet retry={() => void reload()} /></>
+    if (loadError) return <><TopBar title="Trip" back="/" /><NoInternet retry={() => void reload()}>Open this trip once with internet, then it works offline too</NoInternet></>
     return <Loading title="" back="/" />
   }
 
@@ -121,6 +122,7 @@ function TripView({ id }: { id: string }) {
     if (!(await ask(`Delete ${trip!.name} and its list?`, { confirm: 'Delete', danger: true }))) return
     try {
       await api.deleteTrip(id)
+      listChanged()
       void go('/', { replace: true })
     } catch (e) {
       setError(errorText(e))
@@ -137,6 +139,7 @@ function TripView({ id }: { id: string }) {
         <div className="space-y-2">
           <p className="text-sm text-muted">{dateRange(trip.start_date, trip.end_date)}{trip.settings.destination && ` · ${trip.settings.destination}`}</p>
           <PackedProgress done={counted.filter((i) => i.packed).length} total={counted.length} />
+          <SyncLine />
         </div>
         {f && (
           <ForecastLine f={f}>
@@ -150,7 +153,7 @@ function TripView({ id }: { id: string }) {
             )}
           </ForecastLine>
         )}
-        <ErrorBox>{saveError || error}</ErrorBox>
+        <ErrorBox>{error}</ErrorBox>
         <Chips
           label="Show" options={[{ value: 'all', label: 'Everyone' }, ...(onTrip.length > 1 ? [{ value: MINE, label: 'Mine' }] : []), ...sections.map((s) => ({ value: s.id ?? SHARED, label: s.name }))]}
           isOn={(v) => v === filter} onTap={setFilter}

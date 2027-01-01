@@ -3,6 +3,7 @@ import { useConfirm } from '../components/Confirm'
 import { InviteCard } from '../components/InviteCard'
 import { PersonFields } from '../components/PersonFields'
 import { Sheet } from '../components/Sheet'
+import { OfflineNote } from '../components/SyncLine'
 import { Badge, Button, Card, ErrorBox, Page, TopBar } from '../components/ui'
 import type { AgeGroup } from '../engine/types'
 import { api } from '../lib/api'
@@ -61,6 +62,7 @@ export default function FamilyPage() {
     <>
       <TopBar title="Family" back="/" />
       <Page>
+        <OfflineNote />
         <Card>
           <ul className="divide-y divide-line/70">
             {people.map((p) => (

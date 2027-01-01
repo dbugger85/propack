@@ -4,10 +4,10 @@ import { useAuth } from '../lib/auth'
 import { Button, Loading, Notice, Page } from './ui'
 
 /** Logged in, but the server does not answer and there is nothing to show */
-export function NoInternet({ retry }: { retry: () => void }) {
+export function NoInternet({ retry, children = 'No answer. Check the internet and try again' }: { retry: () => void; children?: string }) {
   return (
     <Page>
-      <Notice>No answer. Check the internet and try again</Notice>
+      <Notice>{children}</Notice>
       <Button onClick={retry}>Try again</Button>
     </Page>
   )

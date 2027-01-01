@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { AddItem } from '../components/AddItem'
 import { Chips } from '../components/Chips'
 import { NoInternet } from '../components/Guards'
+import { SyncLine } from '../components/SyncLine'
 import { Button, Card, ErrorBox, Loading, Notice, Page, TopBar } from '../components/ui'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -18,7 +19,7 @@ export default function ReviewPage() {
   const { id = '' } = useParams()
   const go = useNavigate()
   const { people } = useAuth()
-  const { trip, items, loadError, saveError, saving, addItems, patchItem, reload } = useTrip(id)
+  const { trip, items, loadError, saving, addItems, patchItem, reload, listChanged } = useTrip(id)
   const [who, setWho] = useState(SHARED)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -29,7 +30,7 @@ export default function ReviewPage() {
     return (
       <>
         <TopBar title="After the trip" back="/" />
-        {loadError === 'gone' ? <Page><Notice>This trip is no longer available</Notice></Page> : <NoInternet retry={() => void reload()} />}
+        {loadError === 'gone' ? <Page><Notice>This trip is no longer available</Notice></Page> : <NoInternet retry={() => void reload()}>Open this trip once with internet, then it works offline too</NoInternet>}
       </>
     )
   }
@@ -51,6 +52,7 @@ export default function ReviewPage() {
     setError('')
     try {
       await api.updateTrip(id, { reviewed: true })
+      listChanged()
       void go('/', { replace: true })
     } catch (e) {
       setError(errorText(e))
@@ -106,7 +108,8 @@ export default function ReviewPage() {
             </Card>
           )
         })}
-        <ErrorBox>{saveError || error}</ErrorBox>
+        <ErrorBox>{error}</ErrorBox>
+        <SyncLine />
         <Button className="w-full" disabled={busy || saving} onClick={() => void done()}>{busy ? 'Saving …' : 'Done'}</Button>
       </Page>
     </>

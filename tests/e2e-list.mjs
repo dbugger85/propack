@@ -94,11 +94,12 @@ await run('list', async ({ page, context, shot, btn, radio, saved }) => {
   await page.getByRole('heading', { name: 'Child D' }).waitFor()
   assert.equal(await page.getByRole('checkbox', { name: 'Ski helmet' }).count(), 4)
 
-  // Offline: says so and does not pretend it was saved
+  // Offline: the tick stays, and the page says it is waiting
   await context.setOffline(true)
   await page.getByRole('checkbox', { name: 'Ski helmet' }).nth(1).click()
-  await page.getByText('Not saved. Check the internet').waitFor()
+  await page.getByText('Offline · 1 change waiting').waitFor()
   await context.setOffline(false)
+  await page.getByText('Offline').waitFor({ state: 'detached' })
 
   // Family, settings, dark
   await page.goto(`${BASE}/family`)

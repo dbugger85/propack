@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useConfirm } from '../components/Confirm'
 import { NoInternet } from '../components/Guards'
+import { OfflineNote } from '../components/SyncLine'
 import { DateFields, SettingsFields, WhoField } from '../components/TripFields'
 import { PlaceField, PlaceWeather, useForecast } from '../components/Weather'
 import { Button, Card, ErrorBox, Field, Input, Loading, Notice, Page, TopBar } from '../components/ui'
@@ -16,7 +17,7 @@ import { useTrip } from '../sync/useTrip'
 
 export default function EditTripPage() {
   const { id = '' } = useParams()
-  const { trip, items, loadError, reload } = useTrip(id)
+  const { trip, items, loadError, reload, listChanged } = useTrip(id)
   const back = `/trip/${id}`
   if (!trip) {
     if (!loadError) return <Loading title="Edit trip" back={back} />
@@ -27,10 +28,10 @@ export default function EditTripPage() {
       </>
     )
   }
-  return <Form key={id} trip={trip} items={items} back={back} />
+  return <Form key={id} trip={trip} items={items} back={back} onSaved={() => { listChanged(); return reload() }} />
 }
 
-function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: string }) {
+function Form({ trip, items, back, onSaved }: { trip: Trip; items: ItemRow[]; back: string; onSaved: () => Promise<void> }) {
   const go = useNavigate()
   const ask = useConfirm()
   const { people, household } = useAuth()
@@ -62,6 +63,7 @@ function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: strin
         await sendItems(trip.id, made.current[p])
       }
       await api.updateTrip(trip.id, next)
+      await onSaved()
       void go(back, { replace: true })
     } catch (e) {
       setError(errorText(e))
@@ -72,6 +74,7 @@ function Form({ trip, items, back }: { trip: Trip; items: ItemRow[]; back: strin
     <>
       <TopBar title="Edit trip" back={back} />
       <Page>
+        <OfflineNote />
         <Card className="space-y-4">
           <Field label="Name"><Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field>
           <DateFields start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} />

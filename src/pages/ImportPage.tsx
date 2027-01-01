@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chips } from '../components/Chips'
 import { useConfirm } from '../components/Confirm'
+import { OfflineNote } from '../components/SyncLine'
 import { Button, Card, ErrorBox, Notice, Page, TextArea, TopBar } from '../components/ui'
 import { parsePastedList } from '../engine/parse'
 import { STARTER } from '../engine/starter'
@@ -88,6 +89,7 @@ export default function ImportPage() {
     <>
       <TopBar title="Paste an old list" back="/settings" />
       <Page>
+        <OfflineNote />
         <p>Have a packing list in Notes or a message? Paste it here, and the app learns what you bring</p>
         {saved && <p className="rounded-xl bg-green-100 p-3 text-sm text-green-800" role="status">{saved}</p>}
         <Card className="space-y-3">
